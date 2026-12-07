@@ -23,14 +23,13 @@ from .const import (
     CONF_ZONE_NAMES,
     DEFAULT_ALL_ON_VOLUME,
     DEFAULT_MAX_VOLUME,
+    MAX_VOLUME_STEPS,
 )
 from .coordinator import MonopriceCoordinator
 from .entity import MonopriceZoneEntity, async_add_unit_entities
 from .zones import is_master
 
 _LOGGER = logging.getLogger(__name__)
-
-MAX_VOLUME = 38.0
 
 
 @callback
@@ -112,7 +111,7 @@ class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
 
     @property
     def volume_level(self) -> float | None:
-        return (self.zone_data.volume / MAX_VOLUME) if self.zone_data else None
+        return (self.zone_data.volume / MAX_VOLUME_STEPS) if self.zone_data else None
 
     @property
     def is_volume_muted(self) -> bool | None:
@@ -148,7 +147,7 @@ class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
             configured = int(self._options.get(CONF_MAX_VOLUME, DEFAULT_MAX_VOLUME))
         except (TypeError, ValueError):
             return DEFAULT_MAX_VOLUME
-        return max(1, min(configured, int(MAX_VOLUME)))
+        return max(1, min(configured, MAX_VOLUME_STEPS))
 
     @property
     def _all_on_volume(self) -> int:
@@ -184,23 +183,21 @@ class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
         await self.coordinator.async_refresh_zone(self._zone_id)
 
     async def async_set_volume_level(self, volume: float) -> None:
-        await self._async_send("set_volume", self._capped(round(volume * MAX_VOLUME)))
+        await self._async_send(
+            "set_volume", self._capped(round(volume * MAX_VOLUME_STEPS))
+        )
         await self.coordinator.async_refresh_zone(self._zone_id)
 
     async def async_volume_up(self) -> None:
-        if self.volume_level is not None:
-            await self._async_send(
-                "set_volume",
-                self._capped(round(self.volume_level * MAX_VOLUME) + 1),
-            )
+        # Step from the wire value itself rather than round-tripping it
+        # through the 0-1 fraction Home Assistant sees.
+        if (zone_status := self.zone_data) is not None:
+            await self._async_send("set_volume", self._capped(zone_status.volume + 1))
             await self.coordinator.async_refresh_zone(self._zone_id)
 
     async def async_volume_down(self) -> None:
-        if self.volume_level is not None:
-            await self._async_send(
-                "set_volume",
-                max(round(self.volume_level * MAX_VOLUME) - 1, 0),
-            )
+        if (zone_status := self.zone_data) is not None:
+            await self._async_send("set_volume", self._capped(zone_status.volume - 1))
             await self.coordinator.async_refresh_zone(self._zone_id)
 
     async def async_select_source(self, source: str) -> None:
@@ -223,9 +220,36 @@ class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
         self._snapshot = await self.coordinator.gateway.async_zone_status(query_id)
 
     async def async_restore(self) -> None:
-        if self._snapshot:
-            await self.coordinator.gateway.async_execute("restore_zone", self._snapshot)
-            await self.coordinator.async_refresh_zone(self._zone_id)
+        """Write the snapshot back, one paced command at a time.
+
+        Not pymonoprice's `restore_zone`: that sends seven writes from one
+        executor job, so only the first gets the gateway's inter-command
+        floor, and it addresses the snapshot's own zone id, which for a master
+        is zone N1, so a master restore only ever reached one zone. Going
+        through `_async_send` paces every write and addresses what this entity
+        addresses, exclusion list included.
+
+        Writes are discarded while a zone is off (docs/protocol.md), so power
+        goes on first when the snapshot was on, and off last when it was off.
+        Turning off reaches excluded zones too, as `async_turn_off` does. The
+        restored volume is held to the configured ceiling like any other.
+        """
+        if (snapshot := self._snapshot) is None:
+            return
+        if snapshot.power:
+            await self._async_send("set_power", True)
+        for method, value in (
+            ("set_mute", snapshot.mute),
+            ("set_volume", self._capped(snapshot.volume)),
+            ("set_treble", snapshot.treble),
+            ("set_bass", snapshot.bass),
+            ("set_balance", snapshot.balance),
+            ("set_source", snapshot.source),
+        ):
+            await self._async_send(method, value)
+        if not snapshot.power:
+            await self._async_send("set_power", False, honour_exclusions=False)
+        await self.coordinator.async_refresh_zone(self._zone_id)
 
     async def async_set_balance(self, balance: int) -> None:
         await self._async_send("set_balance", balance)

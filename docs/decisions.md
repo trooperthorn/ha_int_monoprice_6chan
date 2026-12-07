@@ -2,6 +2,27 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-06, restore writes field by field through the entity, and `zone_field_status` is gone
+
+`monoprice_custom.restore` called pymonoprice's `restore_zone`, which sends seven
+writes from one executor job, so only the first was paced by
+`MIN_COMMAND_INTERVAL`. It also addresses the snapshot's own zone id, and a
+master's snapshot is read from zone N1, so restoring a master only ever reached
+that one zone. The entity now sends each field through its own `_async_send`:
+every write is paced, a master broadcasts or fans out per the exclusion list,
+and the volume is held to `CONF_MAX_VOLUME`. Power goes on first when the
+snapshot was on and off last when it was off, because writes to an off zone are
+discarded. Rejected: overriding `restore_zone` in `api.py` with sleeps, which
+would fix the pacing but not the addressing or the exclusions.
+
+`api.zone_field_status` (`?ZZPP`) had no caller, and the README presented it as
+available to automations when nothing exposes it. Removed; the framing fact it
+relied on stays in `protocol.md`, and the method is in history if targeted
+refreshes are wanted later. Not changed: `device.py::zone_device_info` looks its
+parent device up once per entity, but that is an indexed dict lookup made only
+at setup, and passing device ids through every constructor would cost more
+clarity than it saves.
+
 ## 2026-09-03, the manifest is the version source, not tag history
 
 `Release` now publishes the version already written in `manifest.json` and refuses drift;

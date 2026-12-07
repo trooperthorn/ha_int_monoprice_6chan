@@ -96,7 +96,6 @@ Every command documented in the Monoprice Multizone Controller RS-232 spec is re
 | `M<name>` keypad welcome message | Text entity |
 | `<BAUD` link speed | `remote.set_baud_rate` action / options flow |
 | `?xx` full zone status | Polled by the coordinator |
-| `?xxPP` single-field status | `api.zone_field_status()` (available for automations/future targeted polling) |
 
 ---
 

@@ -122,12 +122,13 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
     @property
     def target_baud_rate(self) -> int:
         """Return the configured target link speed."""
-        configured = self.entry.options.get(CONF_BAUD_RATE, DEFAULT_TARGET_BAUD)
-        return (
-            int(configured)
-            if int(configured) in SUPPORTED_BAUD_RATES
-            else DEFAULT_TARGET_BAUD
-        )
+        try:
+            configured = int(
+                self.entry.options.get(CONF_BAUD_RATE, DEFAULT_TARGET_BAUD)
+            )
+        except (TypeError, ValueError):
+            return DEFAULT_TARGET_BAUD
+        return configured if configured in SUPPORTED_BAUD_RATES else DEFAULT_TARGET_BAUD
 
     async def _async_ensure_link(self) -> None:
         """Run bounded recovery and link-speed negotiation when required."""
