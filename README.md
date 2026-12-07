@@ -516,14 +516,14 @@ reason a unit was ruled absent.
 
 The test suite covers wire framing, validation/identity, baud switching,
 gateway serialization and shutdown, config/reconfigure ownership, coordinator
-recovery, expansion rediscovery, and failed-initial-refresh cleanup:
+recovery, expansion rediscovery, and failed-initial-refresh cleanup. The pins in
+`requirements_test.txt` install Home Assistant's own test harness,
+`pytest-homeassistant`, which pins Home Assistant 2026.12.0 and needs Python 3.14.2 or
+later on Linux (on Windows, use WSL):
 
 ```
-pip install \
-  "homeassistant==2026.8.3" \
-  "pymonoprice==0.6.1" \
-  pytest pytest-asyncio pytest-homeassistant-custom-component ruff mypy
-ruff check custom_components tests
+pip install -r requirements_test.txt
+ruff check custom_components tests scripts
 mypy --ignore-missing-imports --follow-imports=skip --allow-untyped-decorators custom_components/monoprice_custom
 pytest -v
 ```

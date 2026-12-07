@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("homeassistant.exceptions")
 
 from homeassistant.exceptions import ConfigEntryNotReady
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.monoprice_custom import async_setup_entry
 from custom_components.monoprice_custom.const import (

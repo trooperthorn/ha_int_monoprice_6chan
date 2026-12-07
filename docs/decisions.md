@@ -2,6 +2,30 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-07, minimum Home Assistant is 2026.12.0, and tests run on pytest-homeassistant
+
+Core now publishes its own test harness, `pytest-homeassistant`, from
+`packages/pytest-homeassistant` with the same version number as the core release it
+pins. Its README says not to install it next to `pytest-homeassistant-custom-component`,
+which supplies overlapping fixtures, and the community pin here (0.13.362) was cut from a
+2026.9 beta, which is why the stable core had to be pinned in `requirements_core.txt`
+and installed over it. `requirements_test.txt` now pins `pytest-homeassistant==2026.12.0`,
+so the suite runs on core 2026.12.0 and `requirements_core.txt` is gone. Tests import
+`MockConfigEntry` from `pytest_homeassistant.common`, and `pytest.ini` takes the settings
+the harness README asks for. `aiohasupervisor` joins the test pins at core's constraint
+(0.11.0): the `usb` dependency imports `hassio`, which needs it, and the `homeassistant`
+package does not install it. `serialx` moves to 1.15.1, core 2026.12.0's constraint and
+so the version every 2026.12.0 install runs. CI fails unless the installed core and
+harness are 2026.12.0 and Python is at least 3.14.2, the floor in core's
+`REQUIRED_PYTHON_VER`, and `hacs.json` follows the tested core. Dependabot groups
+`homeassistant` with `pytest-homeassistant`, because the harness pins its core exactly
+and a lone bump of either cannot install. The Security workflow pins bandit 1.9.4,
+because 1.8.6 fails on every file under Python 3.14 and still exits 0, so it scanned
+nothing.
+
+Rejected: keeping a separate `homeassistant==2026.12.0` pin, which can only ever equal
+the harness's own pin and is one more file for a bump to miss.
+
 ## 2026-12-06, the poll reads each unit with one `?N0` query and sends no wake
 
 The poll sent a wake and then one `?NZ` per zone, so a unit cost seven commands,

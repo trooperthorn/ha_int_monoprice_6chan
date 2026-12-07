@@ -9,7 +9,7 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.monoprice_custom.const import CONF_ZONE_NAMES, DOMAIN
 from custom_components.monoprice_custom.coordinator import MonopriceCoordinator
