@@ -10,17 +10,15 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import MonopriceConfigEntry
 from .const import CONF_ZONE_NAMES
-from .device import (
-    async_ensure_unit_devices,
-    controller_device_info,
-    zone_device_info,
-)
+from .coordinator import MonopriceCoordinator
+from .device import controller_device_info
+from .entity import MonopriceZoneEntity, async_add_unit_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,21 +36,6 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     zone_names = entry.options.get(CONF_ZONE_NAMES, {})
 
-    known_units: set[int] = set()
-
-    def _add_units(units: set[int]) -> None:
-        async_ensure_unit_devices(hass, entry.entry_id, units)
-        entities = [
-            MonopriceKeypadSensor(
-                hass, coordinator, entry.entry_id, unit * 10 + zone, zone_names
-            )
-            for unit in sorted(units)
-            for zone in range(1, 7)
-        ]
-        if entities:
-            async_add_entities(entities)
-            known_units.update(units)
-
     async_add_entities(
         [
             MonopriceLinkSpeedSensor(coordinator, entry.entry_id),
@@ -60,13 +43,17 @@ async def async_setup_entry(
         ]
     )
 
-    _add_units(set(coordinator.active_units))
-
-    @callback
-    def _async_add_discovered_units() -> None:
-        _add_units(set(coordinator.active_units) - known_units)
-
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_discovered_units))
+    async_add_unit_entities(
+        hass,
+        entry,
+        async_add_entities,
+        lambda unit: [
+            MonopriceKeypadSensor(
+                hass, coordinator, entry.entry_id, unit * 10 + zone, zone_names
+            )
+            for zone in range(1, 7)
+        ],
+    )
 
 
 class MonopriceControllerSensor(CoordinatorEntity, SensorEntity):
@@ -134,10 +121,9 @@ class MonopriceLastOfflineSensor(MonopriceControllerSensor):
         return self.coordinator.last_offline_at
 
 
-class MonopriceKeypadSensor(CoordinatorEntity, SensorEntity):
+class MonopriceKeypadSensor(MonopriceZoneEntity, SensorEntity):
     """Representation of a Monoprice zone keypad connection status."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "keypad_status"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_device_class = SensorDeviceClass.ENUM
@@ -147,38 +133,18 @@ class MonopriceKeypadSensor(CoordinatorEntity, SensorEntity):
     def __init__(
         self,
         hass: HomeAssistant,
-        coordinator,
+        coordinator: MonopriceCoordinator,
         entry_id: str,
         zone_id: int,
         zone_names: dict[str, str] | None = None,
     ) -> None:
         """Initialize keypad sensor."""
-        super().__init__(coordinator)
-        self._zone_id = zone_id
+        super().__init__(hass, coordinator, entry_id, zone_id, zone_names)
         self._attr_unique_id = f"{entry_id}_{zone_id}_keypad_status"
-        custom_name = (zone_names or {}).get(str(zone_id))
-        self._attr_device_info = zone_device_info(hass, entry_id, zone_id, custom_name)
-
-    @property
-    def entity_registry_enabled_default(self) -> bool:
-        """Enable by default."""
-        return True
-
-    @property
-    def available(self) -> bool:
-        """Return availability for this sensor's currently detected unit."""
-        return (
-            super().available and self._zone_id // 10 in self.coordinator.active_units
-        )
 
     @property
     def native_value(self) -> str | None:
         """Return keypad connection status."""
-        if not self.coordinator.data or self._zone_id not in self.coordinator.data:
+        if not (zone_status := self.zone_data):
             return None
-
-        zone_status = self.coordinator.data.get(self._zone_id)
-        if not zone_status:
-            return None
-
         return "connected" if getattr(zone_status, "keypad", False) else "disconnected"

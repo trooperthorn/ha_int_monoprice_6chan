@@ -13,12 +13,10 @@ from homeassistant.components.media_player import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import MonopriceConfigEntry
 from .const import (
     CONF_ALL_ON_VOLUME,
-    CONF_IGNORE_ZONES,
     CONF_MAX_VOLUME,
     CONF_PORT,
     CONF_SOURCES,
@@ -26,8 +24,9 @@ from .const import (
     DEFAULT_ALL_ON_VOLUME,
     DEFAULT_MAX_VOLUME,
 )
-from .device import async_ensure_unit_devices, zone_device_info
-from .zones import is_master, write_targets
+from .coordinator import MonopriceCoordinator
+from .entity import MonopriceZoneEntity, async_add_unit_entities
+from .zones import is_master
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,35 +56,22 @@ async def async_setup_entry(
     sources = _get_sources_from_dict(sources_data)
     zone_names = entry.options.get(CONF_ZONE_NAMES, {})
 
-    known_units: set[int] = set()
-
-    def _add_units(units: set[int]) -> None:
-        async_ensure_unit_devices(hass, entry.entry_id, units)
+    def _build(unit: int) -> list[MonopriceZone]:
         entities = []
-        for unit in sorted(units):
-            for zone_id in (unit * 10, *(unit * 10 + zone for zone in range(1, 7))):
-                _LOGGER.debug("Adding zone %d for port %s", zone_id, port)
-                entities.append(
-                    MonopriceZone(
-                        hass, coordinator, entry.entry_id, zone_id, sources, zone_names
-                    )
+        for zone_id in (unit * 10, *(unit * 10 + zone for zone in range(1, 7))):
+            _LOGGER.debug("Adding zone %d for port %s", zone_id, port)
+            entities.append(
+                MonopriceZone(
+                    hass, coordinator, entry.entry_id, zone_id, sources, zone_names
                 )
-        if entities:
-            async_add_entities(entities)
-            known_units.update(units)
+            )
+        return entities
 
-    _add_units(set(coordinator.active_units))
-
-    @callback
-    def _async_add_discovered_units() -> None:
-        _add_units(set(coordinator.active_units) - known_units)
-
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_discovered_units))
+    async_add_unit_entities(hass, entry, async_add_entities, _build)
 
 
-class MonopriceZone(CoordinatorEntity, MediaPlayerEntity):
+class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
-    _attr_has_entity_name = True
     _attr_name = None
     _attr_sound_mode_list: ClassVar[list[str]] = [
         "Normal",
@@ -97,20 +83,15 @@ class MonopriceZone(CoordinatorEntity, MediaPlayerEntity):
     def __init__(
         self,
         hass: HomeAssistant,
-        coordinator,
+        coordinator: MonopriceCoordinator,
         entry_id: str,
         zone_id: int,
         sources: tuple[dict[int, str], dict[str, int], list[str]],
         zone_names: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(coordinator)
-        self._zone_id = zone_id
+        super().__init__(hass, coordinator, entry_id, zone_id, zone_names)
         self._source_id_name, self._source_name_id, self._attr_source_list = sources
         self._attr_unique_id = f"{entry_id}_{self._zone_id}"
-        custom_name = (zone_names or {}).get(str(zone_id))
-        self._attr_device_info = zone_device_info(
-            hass, entry_id, self._zone_id, custom_name
-        )
         self._attr_supported_features = (
             MediaPlayerEntityFeature.VOLUME_MUTE
             | MediaPlayerEntityFeature.VOLUME_SET
@@ -122,24 +103,6 @@ class MonopriceZone(CoordinatorEntity, MediaPlayerEntity):
         )
         self._snapshot = None
         self._sound_mode = "Normal"
-
-    @property
-    def entity_registry_enabled_default(self) -> bool:
-        """Return if entity is enabled by default."""
-        return True
-
-    @property
-    def available(self) -> bool:
-        """Return availability for this zone's currently detected unit."""
-        return (
-            super().available and self._zone_id // 10 in self.coordinator.active_units
-        )
-
-    @property
-    def zone_data(self) -> Any | None:
-        return (
-            self.coordinator.data.get(self._zone_id) if self.coordinator.data else None
-        )
 
     @property
     def state(self) -> MediaPlayerState | None:
@@ -201,17 +164,6 @@ class MonopriceZone(CoordinatorEntity, MediaPlayerEntity):
     def _capped(self, volume: int) -> int:
         """Clamp a wire volume to the configured ceiling."""
         return max(0, min(volume, self._max_volume))
-
-    async def _async_send(
-        self, method: str, *args: Any, honour_exclusions: bool = True
-    ) -> None:
-        """Send a command to every zone this entity addresses."""
-        for zone_id in write_targets(
-            self._zone_id,
-            self._options.get(CONF_IGNORE_ZONES),
-            honour_exclusions=honour_exclusions,
-        ):
-            await self.coordinator.gateway.async_execute(method, zone_id, *args)
 
     async def async_turn_on(self) -> None:
         await self._async_send("set_power", True)
