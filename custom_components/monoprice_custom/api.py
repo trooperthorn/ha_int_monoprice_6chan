@@ -68,10 +68,6 @@ def _format_set_baud_rate(baud: int) -> bytes:
     return f"<{baud}\r".encode()
 
 
-def _format_zone_field_status(zone: int, field: str) -> bytes:
-    return f"?{zone}{field}\r".encode()
-
-
 class MonopriceCommandError(Exception):
     """The amplifier answered a command with "Command Error.".
 
@@ -213,18 +209,6 @@ class MonopriceExtended(Monoprice):
         self._process_request(
             _format_set_keypad_message(_display_name(name)),
             num_eols_to_read=REPLY_EOLS,
-        )
-
-    @synchronized
-    def zone_field_status(self, zone: int, field: str) -> str:
-        """Query a single status field (e.g. "VO") instead of the full block.
-
-        Cuts the amount of data read/parsed when only one value changed,
-        lowering the latency between an on-amp change and its reflection
-        in Home Assistant.
-        """
-        return self._process_request(
-            _format_zone_field_status(zone, field), num_eols_to_read=REPLY_EOLS
         )
 
     @synchronized

@@ -1,3 +1,5 @@
+12/6/26 - Fixed: restoring a master zone's snapshot only restored the unit's first zone; it now reaches the whole unit (honouring the exclusion list), each restore write is paced like any other command, and the restored volume respects the configured maximum. Volume up/down step from the amplifier's own value instead of rounding through a fraction. A malformed stored baud-rate option falls back to 9600 instead of failing every poll. Removed the unused `zone_field_status` API method.
+
 12/6/26 - Internal cleanup, no behaviour change: the zone platforms (media player, PA/DND switches, EQ numbers, keypad sensor) share one base class and one unit-setup helper in `entity.py`, the PA and DND switches share one implementation, and the EQ numbers are defined by entity descriptions. Entity unique ids and names are unchanged.
 
 12/6/26 - Manifest requires `pymonoprice>=0.6.1` instead of `==0.6.1`: Home Assistant core ships pymonoprice for its own monoprice integration, and hassfest rejects custom integrations that pin a core dependency exactly. Both share one environment, so this integration gets core's version either way.

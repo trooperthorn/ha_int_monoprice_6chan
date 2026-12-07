@@ -113,7 +113,7 @@ by design.
 
 | Control | Wire range | Display mapping | Status |
 | --- | --- | --- | --- |
-| Volume (VO) | 0-38 | Shown as a 0-1 fraction of `MAX_VOLUME` | Verified |
+| Volume (VO) | 0-38 | Shown as a 0-1 fraction of `MAX_VOLUME_STEPS` | Verified |
 | Bass (BS) | 0-14 | Signed dB: 0 = -7dB, 14 = +7dB | Verified (RS-232 spec, pymonoprice `ZoneStatus`) |
 | Treble (TR) | 0-14 | Signed dB: 0 = -7dB, 14 = +7dB | Verified (RS-232 spec, pymonoprice `ZoneStatus`) |
 | Balance (BL) | 0-20 | 0 = full left, 10 = center, 20 = full right | Verified (RS-232 spec) |

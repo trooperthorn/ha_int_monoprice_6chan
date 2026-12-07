@@ -51,9 +51,6 @@ class TestCommandFraming(unittest.TestCase):
             api.SUPPORTED_BAUD_RATES, (9600, 19200, 38400, 57600, 115200, 230400)
         )
 
-    def test_zone_field_status_query(self):
-        self.assertEqual(api._format_zone_field_status(11, "VO"), b"?11VO\r")
-
 
 class TestBaudSwitch(unittest.TestCase):
     def test_switch_does_not_wait_for_reply_at_old_baud(self):
@@ -123,13 +120,6 @@ class TestReplyFraming(unittest.TestCase):
     def test_set_keypad_message_reads_both_frames(self):
         client = self._client()
         client.set_keypad_message("Living")
-        self.assertEqual(
-            client._process_request.call_args.kwargs["num_eols_to_read"], 2
-        )
-
-    def test_zone_field_status_reads_both_frames(self):
-        client = self._client()
-        client.zone_field_status(11, "VO")
         self.assertEqual(
             client._process_request.call_args.kwargs["num_eols_to_read"], 2
         )
