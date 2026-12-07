@@ -33,6 +33,7 @@ from .serial import (
     POWER_ON_BAUD_RATE,
     SUPPORTED_BAUD_RATES,
 )
+from .zones import ZONES_PER_UNIT, is_master
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -110,6 +111,12 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
             config_entry=entry,
             name="Monoprice 6-Zone",
             update_interval=poll_interval(entry),
+            # ZoneStatus is a dataclass, so an unchanged poll compares equal
+            # and the ~46 entities per unit are not rewritten every interval.
+            # Raised for one refresh in _async_update_data when the link was
+            # just re-established, since that is when the link-speed and
+            # connection sensors change without the zone data changing.
+            always_update=False,
         )
 
     @property
@@ -130,10 +137,13 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
             return DEFAULT_TARGET_BAUD
         return configured if configured in SUPPORTED_BAUD_RATES else DEFAULT_TARGET_BAUD
 
-    async def _async_ensure_link(self) -> None:
-        """Run bounded recovery and link-speed negotiation when required."""
+    async def _async_ensure_link(self) -> bool:
+        """Run bounded recovery and link-speed negotiation when required.
+
+        Returns whether recovery actually ran.
+        """
         if self._link_ready:
-            return
+            return False
         previous_baud = self.gateway.last_known_baud
         # Seed what the hardware taught us last time, so a rate already proven
         # is returned to directly and one that failed is never retried.
@@ -157,6 +167,26 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
             self.hass.config_entries.async_update_entry(
                 self.entry, data={**self.entry.data, **learned}
             )
+        return True
+
+    async def _async_read_unit(self, unit: int) -> dict[int, ZoneStatus]:
+        """Read one unit's zones with a single `?N0` query.
+
+        Only records for this unit's own zone ids are kept, so a stray frame
+        cannot land under another zone's key. The master id has no readable
+        record of its own: a `<N0..` write broadcasts to every zone, and the
+        master mirrors the unit's first zone.
+        """
+        master = unit * 10
+        own_zones = range(master + 1, master + ZONES_PER_UNIT + 1)
+        zones = {
+            status.zone: status
+            for status in await self.gateway.async_unit_status(unit)
+            if status.zone in own_zones
+        }
+        if (first := zones.get(master + 1)) is not None:
+            zones[master] = first
+        return zones
 
     async def _async_discover_active_units(self) -> None:
         """Rediscover expansion units at startup, after recovery, and periodically."""
@@ -316,70 +346,53 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
     async def async_refresh_zone(self, zone_id: int) -> None:
         """Refresh one zone and publish it immediately.
 
-        A master id is not a readable zone: `?N0` answers with one frame per
-        zone, so querying it here would mis-parse exactly as the poll used to.
-        A master write also lands on every zone in the unit, so the whole unit
-        is re-read and the first zone mirrored into the master.
+        A master write lands on every zone in the unit, so a master refresh
+        re-reads the whole unit, in one `?N0` query rather than six. A write
+        to a unit's first zone also moves the master that mirrors it.
         """
-        zone_ids = (
-            [zone_id + offset for offset in range(1, 7)]
-            if zone_id % 10 == 0
-            else [zone_id]
-        )
-        new_data = dict(self.data or {})
-        updated = False
-        for query_id in zone_ids:
-            try:
-                status = await self.gateway.async_zone_status(query_id)
-            except _COMMUNICATION_ERRORS:
-                self._link_ready = False
-                await self.async_request_refresh()
-                return
-            if status is not None:
-                new_data[query_id] = status
-                updated = True
-
-        if not updated:
+        try:
+            if is_master(zone_id):
+                fresh = await self._async_read_unit(zone_id // 10)
+            else:
+                status = await self.gateway.async_zone_status(zone_id)
+                fresh = {zone_id: status} if status is not None else {}
+        except _COMMUNICATION_ERRORS:
+            self._link_ready = False
+            await self.async_request_refresh()
             return
-        if zone_id % 10 == 0 and (first := new_data.get(zone_id + 1)) is not None:
-            new_data[zone_id] = first
-        self.async_set_updated_data(new_data)
+
+        if not fresh:
+            return
+        if zone_id % 10 == 1:
+            fresh[zone_id - 1] = fresh[zone_id]
+        self.async_set_updated_data({**(self.data or {}), **fresh})
 
     async def _async_update_data(self) -> dict[int, ZoneStatus]:
         """Fetch all known zones through the single gateway."""
         started = monotonic()
         try:
-            await self._async_ensure_link()
+            relinked = await self._async_ensure_link()
+            # Notify listeners after a re-link even if no zone changed; see
+            # the always_update note in __init__.
+            self.always_update = relinked
             if monotonic() >= self._next_expansion_discovery:
                 await self._async_discover_active_units()
 
-            await self.gateway.async_wake()
+            # No wake here. Recovery's probe already sends one and lets its
+            # reply settle; sending another before every poll with only the
+            # inter-command floor between them let a late wake reply be read
+            # as the start of the first zone record.
             zones: dict[int, ZoneStatus] = {}
             for unit in self.active_units:
-                for zone_id in range(unit * 10 + 1, unit * 10 + 7):
-                    try:
-                        status = await self.gateway.async_zone_status(zone_id)
-                    except _COMMUNICATION_ERRORS:
-                        if unit == 1:
-                            raise
-                        _LOGGER.debug(
-                            "Expansion unit %d stopped responding during polling", unit
-                        )
-                        self._next_expansion_discovery = 0.0
-                        break
-                    if status is not None:
-                        zones[zone_id] = status
-
-                # `?N0` is not a unit summary: the amplifier answers it with
-                # one status frame per zone (seven EOL sequences), so reading
-                # it as a zone parses the first zone's frame and leaves the
-                # other five to be read as the answer to the next command.
-                # Writes to `<N0..` do broadcast to every zone, so the master
-                # entity stays; it mirrors the unit's first zone, which is the
-                # state the mis-parse happened to show all along.
-                first_zone = zones.get(unit * 10 + 1)
-                if first_zone is not None:
-                    zones[unit * 10] = first_zone
+                try:
+                    zones.update(await self._async_read_unit(unit))
+                except _COMMUNICATION_ERRORS:
+                    if unit == 1:
+                        raise
+                    _LOGGER.debug(
+                        "Expansion unit %d stopped responding during polling", unit
+                    )
+                    self._next_expansion_discovery = 0.0
 
             self.last_successful_poll = datetime.now(UTC)
             self._note_success()

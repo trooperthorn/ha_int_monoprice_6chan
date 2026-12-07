@@ -2,6 +2,26 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-06, the poll reads each unit with one `?N0` query and sends no wake
+
+The poll sent a wake and then one `?NZ` per zone, so a unit cost seven commands,
+each paying `MIN_COMMAND_INTERVAL` and an executor hop. It now sends one `?N0`
+per active unit through `pymonoprice.all_zone_status`, which reads the seven
+EOL frames that reply carries, and keeps only records for that unit's own zone
+ids. A master write's refresh does the same, one query instead of six. The
+per-poll wake is gone: recovery's probe already sends one and waits
+`PROBE_SETTLE` for its reply, while the poll's wake had only the 0.05s floor
+before `?11`, and pymonoprice clears the input buffer before writing, so a wake
+reply arriving after that clear was read as the start of zone 11's record.
+The coordinator also sets `always_update=False`: `ZoneStatus` is a dataclass,
+so an unchanged poll compares equal and skips rewriting every entity, and a
+poll that re-established the link notifies anyway, since that is when the
+link-speed and connection sensors change without the zones changing.
+Rejected: `?NZ` for zones whose keypad changed, since nothing reports which
+changed; and keeping the wake with a `PROBE_SETTLE` wait, which adds 0.15s per
+poll to guard a command with no documented need between successful polls.
+Not yet timed on the bench 10761.
+
 ## 2026-12-06, restore writes field by field through the entity, and `zone_field_status` is gone
 
 `monoprice_custom.restore` called pymonoprice's `restore_zone`, which sends seven

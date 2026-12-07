@@ -50,8 +50,10 @@ class FakeGateway:
             raise self.fail_with
         return SimpleNamespace(zone=zone)
 
-    async def async_wake(self) -> None:
-        return
+    async def async_unit_status(self, unit: int):
+        if self.fail_with is not None:
+            raise self.fail_with
+        return [SimpleNamespace(zone=unit * 10 + zone) for zone in range(1, 7)]
 
 
 def _build(hass):
