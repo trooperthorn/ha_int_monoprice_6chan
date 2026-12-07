@@ -41,6 +41,9 @@ is six, one per zone, which is what jnewland/mpr-6zhmaut-api's
 parses the first frame, so the reply looks like a valid status for zone
 `N1`, and leaves the remaining five frames unread.
 
+`coordinator.py` polls with `?N0` through `all_zone_status`, one query per
+unit, and keeps only records whose zone id belongs to that unit.
+
 Writes are different: `<N0..` is accepted and broadcasts to every zone in
 the unit, so a master entity is meaningful for control. It has no readable
 state of its own, and `coordinator.py` mirrors the unit's first zone into
@@ -149,8 +152,9 @@ floor is held inside it, measured from when the previous command finished. A
 command that raised still spaces the next one: the floor protects the
 amplifier, and a failure is exactly when the line is least likely to be quiet.
 
-Measured cost on a single 10761 at 9600: a six-zone poll goes from 0.22s to
-0.47s against a 5s poll interval, and endpoint validation from 0.88s to 1.88s
+Measured cost on a single 10761 at 9600: a six-zone poll of per-zone queries
+went from 0.22s to 0.47s against a 5s poll interval (the poll has since moved
+to one `?N0` per unit, which pays the floor once), and endpoint validation from 0.88s to 1.88s
 because of the one expansion probe.
 
 The expansion-probe spacing is a precaution on published precedent, not a fix

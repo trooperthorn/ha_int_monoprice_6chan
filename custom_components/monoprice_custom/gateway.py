@@ -125,9 +125,14 @@ class MonopriceGateway:
         """Read one zone through the gateway."""
         return await self._async_locked_call(self.api.zone_status, zone)
 
-    async def async_wake(self) -> None:
-        """Send the wake sequence through the same serialized path."""
-        await self._async_locked_call(self.api.wake)
+    async def async_unit_status(self, unit: int) -> list[ZoneStatus]:
+        """Read every zone of one unit with a single `?N0` query.
+
+        One command instead of six, so one executor hop and one inter-command
+        floor instead of six of each. `all_zone_status` reads the seven EOL
+        frames the reply carries; see docs/protocol.md.
+        """
+        return await self._async_locked_call(self.api.all_zone_status, unit)
 
     def _locate_sync(self, *preferred: int) -> int | None:
         """Return the rate the amplifier answers on, trying `preferred` first."""
