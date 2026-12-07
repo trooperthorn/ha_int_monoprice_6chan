@@ -2,6 +2,38 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-07, Marketplace metadata, README markers, and no ignored HACS checks
+
+The manifest lists `categories: ["media_entertainment.speakers_audio"]` and
+`connectivity: ["network", "serial"]` (developer blog 2026-10-20,
+"integration-categories", and 2026-12-03, "marketplace-connectivity"). A multi-zone
+audio amplifier is what Speakers & audio covers, and core's `monoprice` manifest uses
+the same value. `serial` covers the amplifier's RS-232 port on a local adapter.
+`network` covers the `socket://host:port` URLs the port field takes: newer amplifiers
+speak the protocol over IP on their own Ethernet port, and older ones sit behind a
+serial bridge such as `ser2net` (see the README's "Serial over IP"). The connectivity
+guide asks for every way the integration reaches its devices, so both are listed.
+
+The README wraps its badges and its install steps in the
+`<!-- ha-marketplace:exclude-start -->` and `<!-- ha-marketplace:exclude-end -->`
+markers, so the Marketplace page leaves them out (developer blog 2026-11-25,
+"leave-readme-sections-out-of-the-marketplace"). The README is this repository's own
+rather than a copy of upstream's, so the markers belong in it. The install steps now give
+the Marketplace path with the `marketplace_repository` My link and the manual copy, and
+drop the HACS steps: from Home Assistant 2026.11 the Marketplace replaces HACS and Home
+Assistant blocks the HACS custom integration, and this integration needs 2026.12.0.
+
+The HACS action no longer ignores `license` on branches other than `main`. The catalog
+accepts no ignored checks, `license` is not among the checks the docs allow to skip, and
+the check reads the license GitHub reports for the repository, which does not depend on
+the branch that runs it. `brand/icon.png` is already in place, so the action runs every
+check.
+
+Rejected: adding `esphome` for serialx's `esphome://` serial proxy, which this
+integration neither documents nor tests; and listing only `serial` on the grounds that a
+bridge takes the protocol of the devices behind it, which would leave out the amplifiers
+that are on the network themselves.
+
 ## 2026-12-07, which failed polls count as unreachable
 
 Core 2026.12 adds `UpdateFailedUnreachable`, a subclass of `UpdateFailed` that the
