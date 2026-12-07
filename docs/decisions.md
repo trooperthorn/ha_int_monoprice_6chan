@@ -2,6 +2,35 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-07, which failed polls count as unreachable
+
+Core 2026.12 adds `UpdateFailedUnreachable`, a subclass of `UpdateFailed` that the
+coordinator logs once at info level instead of at error level (developer blog
+2026-11-13, "update-failed-unreachable"; core `homeassistant/helpers/update_coordinator.py`).
+The coordinator raises it when the amplifier or the link to it never answered, which is
+every `OSError`: a read or write timeout (pymonoprice raises
+`serialx.SerialTimeoutException`, which is `TimeoutError`), recovery finding no answer at
+any supported rate, and the adapter or a `socket://` bridge failing (adapter removed,
+connection refused, socket closed by the peer). Everything else stays `UpdateFailed` at
+error level, because something answered or the fault is on this side: a "Command Error."
+rejection (`MonopriceCommandError`), a serialx protocol error such as an RFC 2217 server
+refusing an option, a reply that does not decode, and a poll during shutdown. serialx has
+no TLS transport, so no certificate failure can reach this path.
+
+pymonoprice raises the same timeout whether no byte arrived or a reply stopped partway,
+and its message is the only difference. Both count as unreachable: a reply cut off
+mid-frame is a link that dropped, or a rate mismatch after a power cycle that the next
+poll's recovery sweep resolves.
+
+The outage-start line the coordinator writes for the connection history is logged at
+info level for an unreachable amplifier, next to core's "is unavailable" line, and keeps
+the warning level for any other failure, where its text now says the poll failed rather
+than that the amplifier is unreachable. The backoff, the outage history and the
+`retry_after` value are unchanged.
+
+Rejected: treating every failed poll as unreachable, which would hide an amplifier that
+answers with rejections or garbage behind an info-level message.
+
 ## 2026-12-07, minimum Home Assistant is 2026.12.0, and tests run on pytest-homeassistant
 
 Core now publishes its own test harness, `pytest-homeassistant`, from

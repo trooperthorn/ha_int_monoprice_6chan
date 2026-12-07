@@ -11,7 +11,11 @@ from typing import Any
 import serialx
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+    UpdateFailedUnreachable,
+)
 from pymonoprice import ZoneStatus
 
 from .api import MonopriceCommandError
@@ -61,6 +65,11 @@ _COMMUNICATION_ERRORS = (
     OSError,
     MonopriceCommandError,
 )
+# The amplifier or the link to it never answered: a read or write timeout
+# (pymonoprice raises serialx.SerialTimeoutException, which is TimeoutError),
+# recovery finding no answer at any rate, or the port or bridge failing with
+# OSError. A rejection or a serialx protocol error means something answered.
+_UNREACHABLE_ERRORS = (OSError,)
 
 
 def poll_interval(entry: ConfigEntry) -> timedelta:
@@ -290,8 +299,12 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
         delay = base * (2 ** max(0, self.consecutive_failures - 1))
         return min(delay, MAX_RETRY_INTERVAL)
 
-    def _note_failure(self) -> None:
-        """Open an outage on the first failure and grow the backoff."""
+    def _note_failure(self, *, unreachable: bool = False) -> None:
+        """Open an outage on the first failure and grow the backoff.
+
+        An unreachable amplifier is logged at info level, like the coordinator's
+        own UpdateFailedUnreachable message; any other failure stays a warning.
+        """
         self.consecutive_failures += 1
         if self.offline_since is None:
             now = datetime.now(UTC)
@@ -301,11 +314,18 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
             # Captured before recovery negotiates anything, so the comparison
             # on the way back out is against where the link actually was.
             self._baud_at_outage = self.gateway.last_known_baud
-            _LOGGER.warning(
-                "Monoprice unreachable; outage %d started (link was at %s baud)",
-                self.outage_count,
-                self._baud_at_outage,
-            )
+            if unreachable:
+                _LOGGER.info(
+                    "Monoprice unreachable; outage %d started (link was at %s baud)",
+                    self.outage_count,
+                    self._baud_at_outage,
+                )
+            else:
+                _LOGGER.warning(
+                    "Monoprice poll failed; outage %d started (link was at %s baud)",
+                    self.outage_count,
+                    self._baud_at_outage,
+                )
         self.retry_delay = self._next_retry_delay()
 
     def _classify_outage(self) -> str:
@@ -400,13 +420,15 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
         except _COMMUNICATION_ERRORS as err:
             self._link_ready = False
             self._next_expansion_discovery = 0.0
-            self._note_failure()
+            unreachable = isinstance(err, _UNREACHABLE_ERRORS)
+            self._note_failure(unreachable=unreachable)
             _LOGGER.debug(
                 "Monoprice communication failed; retrying in %.0fs: %s",
                 self.retry_delay,
                 err,
             )
-            raise UpdateFailed(
+            failure = UpdateFailedUnreachable if unreachable else UpdateFailed
+            raise failure(
                 f"Error communicating with amplifier: {err}",
                 retry_after=self.retry_delay,
             ) from err
