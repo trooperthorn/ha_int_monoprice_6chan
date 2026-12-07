@@ -1,10 +1,17 @@
 {
   "domain": "monoprice_custom",
   "name": "Monoprice 6-Zone Amplifier",
+  "categories": [
+    "media_entertainment.speakers_audio"
+  ],
   "codeowners": [
     "@trooperthorn"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network",
+    "serial"
+  ],
   "dependencies": [
     "usb"
   ],

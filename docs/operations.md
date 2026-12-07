@@ -10,12 +10,19 @@ scripts`, `mypy --ignore-missing-imports --follow-imports=skip --allow-untyped-d
 custom_components/monoprice_custom`, `pytest -v tests/`, then
 `python scripts/build_release_artifacts.py --validate-only`.
 
-Pins live in `requirements_test.txt` and `requirements_core.txt`. The Home Assistant
-test harness (`pytest-homeassistant-custom-component`) pins the beta core it was cut
-from, and pip refuses to resolve a different core in the same install, so the stable
-`homeassistant` pin lives in its own file and is installed second. The CI job asserts the
-installed core version so a harness bump that silently moves the core is caught. The
-harness imports `fcntl`, so on Windows the suite runs under WSL.
+Pins live in `requirements_test.txt`. The harness is `pytest-homeassistant`, published
+from `home-assistant/core` with the same version number as the core release it pins, so
+the harness pin (2026.12.0) is also the core the suite runs on, and no separate
+`homeassistant` pin is needed. The CI job asserts the installed core and harness versions,
+so a harness bump that silently moves the core is caught, and fails on Python older than
+3.14.2, the floor core 2026.12 requires (`REQUIRED_PYTHON_VER` in
+`homeassistant/const.py`). `pytest.ini` carries the settings the harness README asks for,
+including `-p no:respx`, which keeps the respx pytest plugin from importing httpx before
+core installs its alias. The `usb` integration, a manifest dependency, imports `hassio`
+and with it `aiohasupervisor`, which the `homeassistant` package does not install, so
+`requirements_test.txt` pins it at core's constraint next to `aiousbwatcher` and
+`serialx`. The harness imports core's `runner`, which imports `fcntl`, so on Windows the
+suite runs under WSL.
 
 ## Release path
 

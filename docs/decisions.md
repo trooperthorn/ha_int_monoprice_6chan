@@ -2,6 +2,91 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-07, Marketplace metadata, README markers, and no ignored HACS checks
+
+The manifest lists `categories: ["media_entertainment.speakers_audio"]` and
+`connectivity: ["network", "serial"]` (developer blog 2026-10-20,
+"integration-categories", and 2026-12-03, "marketplace-connectivity"). A multi-zone
+audio amplifier is what Speakers & audio covers, and core's `monoprice` manifest uses
+the same value. `serial` covers the amplifier's RS-232 port on a local adapter.
+`network` covers the `socket://host:port` URLs the port field takes: newer amplifiers
+speak the protocol over IP on their own Ethernet port, and older ones sit behind a
+serial bridge such as `ser2net` (see the README's "Serial over IP"). The connectivity
+guide asks for every way the integration reaches its devices, so both are listed.
+
+The README wraps its badges and its install steps in the
+`<!-- ha-marketplace:exclude-start -->` and `<!-- ha-marketplace:exclude-end -->`
+markers, so the Marketplace page leaves them out (developer blog 2026-11-25,
+"leave-readme-sections-out-of-the-marketplace"). The README is this repository's own
+rather than a copy of upstream's, so the markers belong in it. The install steps now give
+the Marketplace path with the `marketplace_repository` My link and the manual copy, and
+drop the HACS steps: from Home Assistant 2026.11 the Marketplace replaces HACS and Home
+Assistant blocks the HACS custom integration, and this integration needs 2026.12.0.
+
+The HACS action no longer ignores `license` on branches other than `main`. The catalog
+accepts no ignored checks, `license` is not among the checks the docs allow to skip, and
+the check reads the license GitHub reports for the repository, which does not depend on
+the branch that runs it. `brand/icon.png` is already in place, so the action runs every
+check.
+
+Rejected: adding `esphome` for serialx's `esphome://` serial proxy, which this
+integration neither documents nor tests; and listing only `serial` on the grounds that a
+bridge takes the protocol of the devices behind it, which would leave out the amplifiers
+that are on the network themselves.
+
+## 2026-12-07, which failed polls count as unreachable
+
+Core 2026.12 adds `UpdateFailedUnreachable`, a subclass of `UpdateFailed` that the
+coordinator logs once at info level instead of at error level (developer blog
+2026-11-13, "update-failed-unreachable"; core `homeassistant/helpers/update_coordinator.py`).
+The coordinator raises it when the amplifier or the link to it never answered, which is
+every `OSError`: a read or write timeout (pymonoprice raises
+`serialx.SerialTimeoutException`, which is `TimeoutError`), recovery finding no answer at
+any supported rate, and the adapter or a `socket://` bridge failing (adapter removed,
+connection refused, socket closed by the peer). Everything else stays `UpdateFailed` at
+error level, because something answered or the fault is on this side: a "Command Error."
+rejection (`MonopriceCommandError`), a serialx protocol error such as an RFC 2217 server
+refusing an option, a reply that does not decode, and a poll during shutdown. serialx has
+no TLS transport, so no certificate failure can reach this path.
+
+pymonoprice raises the same timeout whether no byte arrived or a reply stopped partway,
+and its message is the only difference. Both count as unreachable: a reply cut off
+mid-frame is a link that dropped, or a rate mismatch after a power cycle that the next
+poll's recovery sweep resolves.
+
+The outage-start line the coordinator writes for the connection history is logged at
+info level for an unreachable amplifier, next to core's "is unavailable" line, and keeps
+the warning level for any other failure, where its text now says the poll failed rather
+than that the amplifier is unreachable. The backoff, the outage history and the
+`retry_after` value are unchanged.
+
+Rejected: treating every failed poll as unreachable, which would hide an amplifier that
+answers with rejections or garbage behind an info-level message.
+
+## 2026-12-07, minimum Home Assistant is 2026.12.0, and tests run on pytest-homeassistant
+
+Core now publishes its own test harness, `pytest-homeassistant`, from
+`packages/pytest-homeassistant` with the same version number as the core release it
+pins. Its README says not to install it next to `pytest-homeassistant-custom-component`,
+which supplies overlapping fixtures, and the community pin here (0.13.362) was cut from a
+2026.9 beta, which is why the stable core had to be pinned in `requirements_core.txt`
+and installed over it. `requirements_test.txt` now pins `pytest-homeassistant==2026.12.0`,
+so the suite runs on core 2026.12.0 and `requirements_core.txt` is gone. Tests import
+`MockConfigEntry` from `pytest_homeassistant.common`, and `pytest.ini` takes the settings
+the harness README asks for. `aiohasupervisor` joins the test pins at core's constraint
+(0.11.0): the `usb` dependency imports `hassio`, which needs it, and the `homeassistant`
+package does not install it. `serialx` moves to 1.15.1, core 2026.12.0's constraint and
+so the version every 2026.12.0 install runs. CI fails unless the installed core and
+harness are 2026.12.0 and Python is at least 3.14.2, the floor in core's
+`REQUIRED_PYTHON_VER`, and `hacs.json` follows the tested core. Dependabot groups
+`homeassistant` with `pytest-homeassistant`, because the harness pins its core exactly
+and a lone bump of either cannot install. The Security workflow pins bandit 1.9.4,
+because 1.8.6 fails on every file under Python 3.14 and still exits 0, so it scanned
+nothing.
+
+Rejected: keeping a separate `homeassistant==2026.12.0` pin, which can only ever equal
+the harness's own pin and is one more file for a bump to miss.
+
 ## 2026-12-06, the poll reads each unit with one `?N0` query and sends no wake
 
 The poll sent a wake and then one `?NZ` per zone, so a unit cost seven commands,

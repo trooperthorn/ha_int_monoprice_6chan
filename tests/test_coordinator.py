@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import logging
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -9,10 +11,15 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
-from homeassistant.helpers.update_coordinator import UpdateFailed
+import serialx
+from homeassistant.helpers.update_coordinator import (
+    UpdateFailed,
+    UpdateFailedUnreachable,
+)
 from pymonoprice import ZoneStatus
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.monoprice_custom.api import MonopriceCommandError
 from custom_components.monoprice_custom.const import (
     CONF_BAUD_RATE,
     CONF_LAST_KNOWN_BAUD,
@@ -49,6 +56,8 @@ class FakeGateway:
         self.ensure_calls: list[int] = []
         self.present_units = {1}
         self.fail_with: Exception | None = None
+        # Raised by link recovery, as when no rate answers.
+        self.link_fails_with: Exception | None = None
         # Units whose `?N0` query raises, for the mid-poll expansion failure.
         self.failing_units: set[int] = set()
         # Every serial command issued, in order, as ("zone"|"unit", id).
@@ -58,6 +67,8 @@ class FakeGateway:
 
     async def async_ensure_link(self, target: int, auto: bool = True) -> int:
         self.ensure_calls.append(target)
+        if self.link_fails_with is not None:
+            raise self.link_fails_with
         self.last_known_baud = target
         return target
 
@@ -366,3 +377,134 @@ async def test_unchanged_poll_does_not_notify_listeners(hass) -> None:
     await coordinator.async_refresh()
     assert len(calls) == 2, "re-link notifies even with identical data"
     unsub()
+
+
+UNREACHABLE = [
+    pytest.param(
+        serialx.SerialTimeoutException("Connection timed out! Last received bytes []"),
+        id="read-timeout",
+    ),
+    pytest.param(TimeoutError("Write timeout"), id="write-timeout"),
+    pytest.param(OSError(errno.EIO, "socket closed by peer"), id="bridge-closed"),
+    pytest.param(
+        ConnectionRefusedError(errno.ECONNREFUSED, "Connection refused"),
+        id="bridge-refused",
+    ),
+    pytest.param(
+        FileNotFoundError(errno.ENOENT, "No such file or directory"),
+        id="adapter-removed",
+    ),
+]
+
+ANSWERED = [
+    pytest.param(
+        MonopriceCommandError("Amplifier rejected b'?10': Command Error."),
+        id="command-error",
+    ),
+    pytest.param(
+        serialx.SerialException("Server refused BINARY transmission"),
+        id="bridge-protocol",
+    ),
+    pytest.param(
+        UnicodeDecodeError("ascii", b"\xff", 0, 1, "ordinal not in range(128)"),
+        id="garbled-reply",
+    ),
+]
+
+
+def _own_records(caplog) -> list[logging.LogRecord]:
+    """Return the records this integration's loggers wrote."""
+    return [
+        r for r in caplog.records if r.name.startswith("custom_components.monoprice_custom")
+    ]
+
+
+@pytest.mark.parametrize("error", UNREACHABLE)
+async def test_unreachable_amplifier_raises_update_failed_unreachable(
+    hass, error: Exception
+) -> None:
+    """A timeout or a port or bridge error means nothing answered."""
+    gateway = FakeGateway()
+    coordinator = _coordinator(hass, gateway)
+    gateway.fail_with = error
+
+    with pytest.raises(UpdateFailedUnreachable) as caught:
+        await coordinator._async_update_data()
+
+    assert caught.value.__cause__ is error
+    assert caught.value.retry_after == 5.0
+    assert coordinator._link_ready is False
+    assert coordinator.outage_count == 1
+
+
+async def test_recovery_finding_no_rate_is_unreachable(hass) -> None:
+    """Recovery's sweep with no answer at any rate is an amplifier that is off."""
+    gateway = FakeGateway()
+    coordinator = _coordinator(hass, gateway)
+    gateway.link_fails_with = serialx.SerialTimeoutException(
+        "No Monoprice response at any bounded recovery baud rate"
+    )
+
+    with pytest.raises(UpdateFailedUnreachable):
+        await coordinator._async_update_data()
+
+
+@pytest.mark.parametrize("error", ANSWERED)
+async def test_amplifier_that_answered_badly_stays_update_failed(
+    hass, error: Exception
+) -> None:
+    """A rejection, a bridge protocol refusal or a garbled reply is not unreachable."""
+    gateway = FakeGateway()
+    coordinator = _coordinator(hass, gateway)
+    gateway.fail_with = error
+
+    with pytest.raises(UpdateFailed) as caught:
+        await coordinator._async_update_data()
+
+    assert not isinstance(caught.value, UpdateFailedUnreachable)
+    assert caught.value.__cause__ is error
+    assert coordinator.outage_count == 1
+
+
+async def test_unreachable_amplifier_is_logged_at_info_without_warnings(
+    hass, caplog
+) -> None:
+    """An amplifier that is off is reported once at info level, not as an error."""
+    gateway = FakeGateway()
+    coordinator = _coordinator(hass, gateway)
+    gateway.fail_with = TimeoutError("amplifier is off")
+
+    with caplog.at_level(logging.DEBUG, logger="custom_components.monoprice_custom"):
+        await coordinator.async_refresh()
+        await coordinator.async_refresh()
+
+    records = _own_records(caplog)
+    unavailable = [r for r in records if "is unavailable" in r.getMessage()]
+    assert [r.levelno for r in unavailable] == [logging.INFO]
+    outage = [r for r in records if "outage 1 started" in r.getMessage()]
+    assert [r.levelno for r in outage] == [logging.INFO]
+    assert not [r for r in records if r.levelno >= logging.WARNING]
+    assert coordinator.last_update_success is False
+
+
+async def test_rejected_poll_is_still_logged_at_error(hass, caplog) -> None:
+    """An amplifier that answers with a rejection still needs a look."""
+    gateway = FakeGateway()
+    coordinator = _coordinator(hass, gateway)
+    gateway.fail_with = MonopriceCommandError("Amplifier rejected b'?10': Command Error.")
+
+    with caplog.at_level(logging.DEBUG, logger="custom_components.monoprice_custom"):
+        await coordinator.async_refresh()
+
+    records = _own_records(caplog)
+    expected = (
+        "Error fetching Monoprice 6-Zone data: Error communicating with amplifier: "
+        "Amplifier rejected b'?10': Command Error."
+    )
+    assert [r.getMessage() for r in records if r.levelno >= logging.ERROR] == [
+        expected
+    ]
+    assert [
+        r.levelno for r in records if "outage 1 started" in r.getMessage()
+    ] == [logging.WARNING]
+    assert not [r for r in records if "is unavailable" in r.getMessage()]

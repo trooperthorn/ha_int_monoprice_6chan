@@ -11,7 +11,7 @@ pytest.importorskip("homeassistant")
 from homeassistant import config_entries
 from homeassistant.const import CONF_PORT
 from homeassistant.data_entry_flow import FlowResultType
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.monoprice_custom.config_flow import PreparedEndpoint
 from custom_components.monoprice_custom.const import (

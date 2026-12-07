@@ -17,7 +17,7 @@ pytest.importorskip("homeassistant.config_entries")
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.const import EntityCategory
 from homeassistant.helpers.update_coordinator import UpdateFailed
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.monoprice_custom.binary_sensor import MonopriceConnectionSensor
 from custom_components.monoprice_custom.const import (

@@ -1,8 +1,10 @@
 # Home Assistant Custom Integration: Monoprice 6-Zone Amplifier
 
+<!-- ha-marketplace:exclude-start -->
 [![GitHub Release](https://img.shields.io/github/v/release/trooperthorn/ha_int_monoprice_6chan?style=for-the-badge)](https://github.com/trooperthorn/ha_int_monoprice_6chan/releases)
 [![GitHub Activity](https://img.shields.io/github/commit-activity/m/trooperthorn/ha_int_monoprice_6chan?style=for-the-badge)](https://github.com/trooperthorn/ha_int_monoprice_6chan/commits/master)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/hacs/integration)
+<!-- ha-marketplace:exclude-end -->
 
 
 
@@ -101,17 +103,22 @@ Every command documented in the Monoprice Multizone Controller RS-232 spec is re
 
 ## ⚙️ Installation
 
-### Option 1: HACS (Recommended)
-1. Open **HACS** -> **Integrations** -> **3 Dots (Top Right)** -> **Custom repositories**
-2. Add this repository URL: `https://github.com/trooperthorn/ha_int_monoprice_6chan` (Category: Integration)
-3. Click on the newly added **Monoprice 6-Zone Home Audio Controller** and click **Download**.
-4. Restart Home Assistant.
-5. Go to **Settings** -> **Devices & Services** -> **Add Integration** and search for **Monoprice 6-Zone Amplifier Custom**.
+Home Assistant 2026.12.0 or newer is required.
+
+<!-- ha-marketplace:exclude-start -->
+### Option 1: Marketplace (Recommended)
+
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=trooperthorn&repository=ha_int_monoprice_6chan&category=integration)
+
+1. Open the link above. The Marketplace (**Settings** -> **Marketplace**) offers to add this repository as a custom repository, which needs a GitHub connection.
+2. Install **RS232 - Monoprice 6-Zone Home Audio Controller**. A first install loads without a restart; an update asks for one.
+3. Go to **Settings** -> **Devices & Services** -> **Add Integration** and search for **Monoprice 6-Zone Amplifier Custom**.
 
 ### Option 2: Manual
 1. Copy the `monoprice_custom` folder from this repository into your `/config/custom_components` directory.
 2. Restart Home Assistant.
 3. Go to **Settings** -> **Devices & Services** -> **Add Integration** and search for **Monoprice 6-Zone Amplifier Custom**.
+<!-- ha-marketplace:exclude-end -->
 
 > **Legacy-domain migration:** Releases through `2026.08.20` registered as
 > `monoprice`, the same immutable domain as Home Assistant Core. There is no
@@ -516,14 +523,14 @@ reason a unit was ruled absent.
 
 The test suite covers wire framing, validation/identity, baud switching,
 gateway serialization and shutdown, config/reconfigure ownership, coordinator
-recovery, expansion rediscovery, and failed-initial-refresh cleanup:
+recovery, expansion rediscovery, and failed-initial-refresh cleanup. The pins in
+`requirements_test.txt` install Home Assistant's own test harness,
+`pytest-homeassistant`, which pins Home Assistant 2026.12.0 and needs Python 3.14.2 or
+later on Linux (on Windows, use WSL):
 
 ```
-pip install \
-  "homeassistant==2026.8.3" \
-  "pymonoprice==0.6.1" \
-  pytest pytest-asyncio pytest-homeassistant-custom-component ruff mypy
-ruff check custom_components tests
+pip install -r requirements_test.txt
+ruff check custom_components tests scripts
 mypy --ignore-missing-imports --follow-imports=skip --allow-untyped-decorators custom_components/monoprice_custom
 pytest -v
 ```
