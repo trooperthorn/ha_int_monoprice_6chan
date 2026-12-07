@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .api import get_monoprice_extended
@@ -21,6 +22,7 @@ from .const import (
     CONF_LAST_KNOWN_BAUD,
     CONF_NOT_FIRST_RUN,
     CONF_SOURCES,
+    DOMAIN,
     PLATFORMS,
 )
 from .coordinator import MonopriceCoordinator
@@ -30,6 +32,9 @@ from .serial import POWER_ON_BAUD_RATE, canonicalize_endpoint, endpoint_identity
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
+
+# Set up from config entries only; async_setup exists to register services.
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 @dataclass
