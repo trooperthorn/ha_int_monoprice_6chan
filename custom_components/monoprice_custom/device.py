@@ -35,8 +35,8 @@ def async_ensure_unit_devices(
     here before any platform builds a zone's DeviceInfo.
     """
     device_registry = dr.async_get(hass)
-    controller = device_registry.async_get_or_create(
-        config_entry_id=entry_id, **controller_device_info(entry_id)
+    controller = device_registry.async_get_or_create_from_info(
+        config_entry_id=entry_id, device_info=controller_device_info(entry_id)
     )
     for unit in units:
         device_registry.async_get_or_create(

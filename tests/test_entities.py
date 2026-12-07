@@ -9,6 +9,7 @@ import pytest
 
 pytest.importorskip("homeassistant")
 
+from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.monoprice_custom.const import CONF_ZONE_NAMES, DOMAIN
@@ -31,6 +32,33 @@ from custom_components.monoprice_custom.switch import (
 )
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+
+async def test_unit_devices_register_without_dict_style_device_info(
+    hass, caplog
+) -> None:
+    """The controller is created from its DeviceInfo, not by unpacking it.
+
+    Core 2026.12 logs dict-style use of a DeviceInfo, `**` unpacking included,
+    and it stops working in 2027.12.
+    """
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={})
+    entry.add_to_hass(hass)
+
+    async_ensure_unit_devices(hass, entry.entry_id, {1})
+
+    assert "device infos are dataclasses" not in caplog.text
+    registry = dr.async_get(hass)
+    controller = registry.async_get_device_by_identifier(
+        (DOMAIN, entry.entry_id), config_entry_id=entry.entry_id
+    )
+    unit = registry.async_get_device_by_identifier(
+        (DOMAIN, f"{entry.entry_id}_10"), config_entry_id=entry.entry_id
+    )
+    assert controller is not None
+    assert controller.name == "Monoprice Controller"
+    assert unit is not None
+    assert unit.via_device_id == controller.id
 
 
 @pytest.mark.parametrize(
@@ -125,8 +153,8 @@ async def test_zone_names_option_renames_only_the_matching_zone(hass) -> None:
         await async_setup_entry(hass, entry, add_entities)
         entities = {e._zone_id: e for e in add_entities.call_args_list[0].args[0]}
 
-        assert entities[11]._attr_device_info["name"] == "Kitchen"
-        assert entities[12]._attr_device_info["name"] == "Zone 12"
+        assert entities[11]._attr_device_info.name == "Kitchen"
+        assert entities[12]._attr_device_info.name == "Zone 12"
     finally:
         await coordinator.async_shutdown()
 
