@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from dataclasses import dataclass
 
-from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.components.number import (
+    NumberEntity,
+    NumberEntityDescription,
+    NumberMode,
+)
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .__init__ import MonopriceConfigEntry
 from .const import CONF_ZONE_NAMES
-from .device import async_ensure_unit_devices, zone_device_info
+from .coordinator import MonopriceCoordinator
+from .entity import MonopriceZoneEntity, async_add_unit_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -20,6 +24,58 @@ PARALLEL_UPDATES = 1
 
 # Wire-to-display offset for BS/TR; see docs/protocol.md.
 EQ_WIRE_OFFSET = 7
+# Wire-to-display offset for BL, whose wire range is 0-20.
+BALANCE_WIRE_OFFSET = 10
+
+
+@dataclass(frozen=True, kw_only=True)
+class MonopriceNumberDescription(NumberEntityDescription):
+    """A zone control: which status field it shows and which setter writes it.
+
+    The amplifier's wire values are unsigned; `offset` is subtracted for
+    display and added back before sending.
+    """
+
+    status_field: str
+    setter: str
+    offset: int
+
+
+# `key` is part of each entity's unique id, so these strings must not change.
+NUMBER_DESCRIPTIONS: tuple[MonopriceNumberDescription, ...] = (
+    MonopriceNumberDescription(
+        key="Balance",
+        name="Balance level",
+        translation_key="balance",
+        status_field="balance",
+        setter="set_balance",
+        offset=BALANCE_WIRE_OFFSET,
+        native_min_value=-BALANCE_WIRE_OFFSET,
+        native_max_value=BALANCE_WIRE_OFFSET,
+    ),
+    MonopriceNumberDescription(
+        key="Bass",
+        name="Bass level",
+        translation_key="bass",
+        status_field="bass",
+        setter="set_bass",
+        offset=EQ_WIRE_OFFSET,
+        native_min_value=-EQ_WIRE_OFFSET,
+        native_max_value=EQ_WIRE_OFFSET,
+        native_unit_of_measurement="dB",
+    ),
+    MonopriceNumberDescription(
+        key="Treble",
+        name="Treble level",
+        translation_key="treble",
+        status_field="treble",
+        setter="set_treble",
+        offset=EQ_WIRE_OFFSET,
+        native_min_value=-EQ_WIRE_OFFSET,
+        native_max_value=EQ_WIRE_OFFSET,
+        native_unit_of_measurement="dB",
+    ),
+)
 
 
 async def async_setup_entry(
@@ -31,131 +87,58 @@ async def async_setup_entry(
     coordinator = entry.runtime_data.coordinator
     zone_names = entry.options.get(CONF_ZONE_NAMES, {})
 
-    known_units: set[int] = set()
-
-    def _add_units(units: set[int]) -> None:
-        async_ensure_unit_devices(hass, entry.entry_id, units)
-        entities: list[MonopriceZoneNumber] = []
-        for unit in sorted(units):
-            for zone in range(1, 7):
-                zone_id = unit * 10 + zone
-                entities.extend(
-                    MonopriceZoneNumber(
-                        hass,
-                        coordinator,
-                        entry.entry_id,
-                        zone_id,
-                        control_type,
-                        zone_names,
-                    )
-                    for control_type in ("Balance", "Bass", "Treble")
-                )
-        if entities:
-            async_add_entities(entities)
-            known_units.update(units)
-
-    _add_units(set(coordinator.active_units))
-
-    @callback
-    def _async_add_discovered_units() -> None:
-        _add_units(set(coordinator.active_units) - known_units)
-
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_discovered_units))
+    async_add_unit_entities(
+        hass,
+        entry,
+        async_add_entities,
+        lambda unit: [
+            MonopriceZoneNumber(
+                hass,
+                coordinator,
+                entry.entry_id,
+                unit * 10 + zone,
+                description,
+                zone_names,
+            )
+            for zone in range(1, 7)
+            for description in NUMBER_DESCRIPTIONS
+        ],
+    )
 
 
-class MonopriceZoneNumber(CoordinatorEntity, NumberEntity):
-    """Representation of a Monoprice zone number control."""
+class MonopriceZoneNumber(MonopriceZoneEntity, NumberEntity):
+    """One EQ or balance control on one zone."""
 
-    _attr_has_entity_name = True
+    entity_description: MonopriceNumberDescription
     _attr_mode = NumberMode.SLIDER
     _attr_native_step = 1.0
 
     def __init__(
         self,
         hass: HomeAssistant,
-        coordinator,
+        coordinator: MonopriceCoordinator,
         entry_id: str,
         zone_id: int,
-        control_type: str,
+        description: MonopriceNumberDescription,
         zone_names: dict[str, str] | None = None,
     ) -> None:
-        """Initialize new zone number controls."""
-        super().__init__(coordinator)
-        self._zone_id = zone_id
-        self._control_type = control_type
-
-        self._attr_unique_id = f"{entry_id}_{self._zone_id}_{self._control_type}"
-        self._attr_name = f"{control_type} level"
-        custom_name = (zone_names or {}).get(str(zone_id))
-        self._attr_device_info = zone_device_info(
-            hass, entry_id, self._zone_id, custom_name
-        )
-
-        if control_type == "Balance":
-            # See docs/protocol.md for the 0-20 wire range.
-            self._attr_native_min_value = -10
-            self._attr_native_max_value = 10
-            self._attr_translation_key = "balance"
-        elif control_type == "Bass":
-            self._attr_native_min_value = -EQ_WIRE_OFFSET
-            self._attr_native_max_value = EQ_WIRE_OFFSET
-            self._attr_native_unit_of_measurement = "dB"
-            self._attr_translation_key = "bass"
-        elif control_type == "Treble":
-            self._attr_native_min_value = -EQ_WIRE_OFFSET
-            self._attr_native_max_value = EQ_WIRE_OFFSET
-            self._attr_native_unit_of_measurement = "dB"
-            self._attr_translation_key = "treble"
-
-    @property
-    def entity_registry_enabled_default(self) -> bool:
-        """Return if the entity should be enabled when first added to the entity registry."""
-        return self._zone_id not in (10, 20, 30)
-
-    @property
-    def available(self) -> bool:
-        """Return availability for this control's currently detected unit."""
-        return (
-            super().available and self._zone_id // 10 in self.coordinator.active_units
-        )
-
-    @property
-    def zone_data(self) -> Any | None:
-        """Helper to retrieve current zone state from coordinator."""
-        if not self.coordinator.data:
-            return None
-        return self.coordinator.data.get(self._zone_id)
+        """Initialize a zone control from its description."""
+        super().__init__(hass, coordinator, entry_id, zone_id, zone_names)
+        self.entity_description = description
+        self._attr_unique_id = f"{entry_id}_{zone_id}_{description.key}"
 
     @property
     def native_value(self) -> float | None:
         """Return the current value, translated into display units."""
-        if not self.zone_data:
+        if (zone_status := self.zone_data) is None:
             return None
-
-        if self._control_type == "Balance":
-            return self.zone_data.balance - 10
-        if self._control_type == "Bass":
-            return self.zone_data.bass - EQ_WIRE_OFFSET
-        if self._control_type == "Treble":
-            return self.zone_data.treble - EQ_WIRE_OFFSET
-        return None
+        description = self.entity_description
+        return getattr(zone_status, description.status_field) - description.offset
 
     async def async_set_native_value(self, value: float) -> None:
         """Translate the display value back to wire units and send it."""
-        if self._control_type == "Balance":
-            wire_value = int(value) + 10
-            await self.coordinator.gateway.async_execute(
-                "set_balance", self._zone_id, wire_value
-            )
-        elif self._control_type == "Bass":
-            wire_value = int(value) + EQ_WIRE_OFFSET
-            await self.coordinator.gateway.async_execute(
-                "set_bass", self._zone_id, wire_value
-            )
-        elif self._control_type == "Treble":
-            wire_value = int(value) + EQ_WIRE_OFFSET
-            await self.coordinator.gateway.async_execute(
-                "set_treble", self._zone_id, wire_value
-            )
-
+        description = self.entity_description
+        await self.coordinator.gateway.async_execute(
+            description.setter, self._zone_id, int(value) + description.offset
+        )
         await self.coordinator.async_refresh_zone(self._zone_id)

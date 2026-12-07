@@ -28,6 +28,7 @@ MODULES = (
     "coordinator",
     "device",
     "diagnostics",
+    "entity",
     "gateway",
     "media_player",
     "number",

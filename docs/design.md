@@ -21,8 +21,9 @@ controller device and the given units' devices explicitly, via
 `device_registry.async_get_or_create()`, before any entity's `DeviceInfo` is
 built. `__init__.py::async_setup_entry` calls it once for the units known
 after the coordinator's first refresh, before forwarding to platforms. Each
-platform's `_add_units()` calls it again for newly discovered units before
-building their entities. The call is idempotent (`async_get_or_create`
+zone platform adds its entities through `entity.py::async_add_unit_entities`,
+which calls it again for newly discovered units before building their
+entities. The call is idempotent (`async_get_or_create`
 returns the existing device when the identifiers already match), so calling
 it redundantly across platforms is harmless. `device.py::zone_device_info()`
 and `unit_device_info()` then look up the parent's registry id with
