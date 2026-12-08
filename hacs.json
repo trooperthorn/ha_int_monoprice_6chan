@@ -1,5 +1,5 @@
 {
-  "name": "RS232 - Monoprice 6-Zone Home Audio Controller",
+  "name": "Monoprice 6-Zone Amplifier (RS-232)",
   "homeassistant": "2026.12.0",
   "render_readme": true
 }

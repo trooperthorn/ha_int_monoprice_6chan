@@ -1,3 +1,7 @@
+# This file is derived from homeassistant/components/monoprice/config_flow.py
+# in Home Assistant Core (https://github.com/home-assistant/core), which is
+# licensed under the Apache License 2.0. It was first copied from the 2022.4
+# release series and has been modified in this repository. See NOTICE.md.
 """Config flow for the Monoprice 6-Zone Amplifier integration."""
 
 from __future__ import annotations

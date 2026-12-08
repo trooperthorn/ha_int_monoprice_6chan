@@ -2,6 +2,64 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-07, the project is licensed under Apache 2.0, and the licence ships in the integration folder
+
+The `LICENSE` file was an MIT licence copied by mistake from an unrelated project,
+with that project's author as the copyright holder, so it did not describe this
+code at all. The integration is derived from Home Assistant Core's `monoprice`
+integration, which is Apache 2.0, and most of what is left is new work by this
+repository's owner, so the project now uses the Apache License 2.0 with
+trooperthorn as the holder. `NOTICE.md` credits Home Assistant Core and
+pymonoprice (MIT, whose full notice is kept), records that the repository began as
+a fork of an unlicensed project whose material is gone (see the entry above), and
+credits the projects `TODO.md` quotes for reference.
+
+Apache 2.0 requires that anyone who receives the work gets a copy of the licence,
+and that modified files say they were modified. HACS copies only
+`custom_components/monoprice_custom/` and the release archive packs only that folder,
+so a licence at the repository root never reaches an install. The folder therefore
+holds its own `LICENSE`, a short `NOTICE.md` and `LICENSE.pymonoprice`, and
+`build_release_artifacts.py` already packs every file in the folder. A test builds
+the real archive and fails if any of the three is missing. The Python and YAML files
+derived from core carry a header naming the core file; the JSON files cannot hold
+comments, so the notices list them instead.
+
+Rejected: keeping MIT with the right holder, which would drop the Apache terms the
+core-derived files must keep; and a root-only `LICENSE`, which leaves every install
+without one.
+
+## 2026-12-07, nothing written in the parent fork stays, but the names automations call do
+
+This repository is a GitHub fork of Brad Sanders' Monoprice-6-Zone-Audio-Controller,
+which publishes no licence. Without one, nobody else may copy or relicense its text,
+so this project cannot ship his writing under its own licence. A line-by-line blame
+of `main` against that project's history found what was still his: `info.md`, the
+three 4/24/22 entries in `Changelog.md`, the field descriptions of the `set_balance`,
+`set_bass` and `set_treble` actions in `services.yaml`, their names and descriptions
+in `strings.json` and `translations/en.json`, the constants behind them in `const.py`,
+the sound-mode table in `media_player.py`, the README title, the HACS display name,
+and an ignore line for a file that no longer exists.
+
+`info.md` and the changelog entries are deleted: HACS renders the README
+(`render_readme`), so `info.md` was not shown anywhere, and its install steps and
+feature list repeated the README. The action names, descriptions and field
+descriptions are rewritten in new words, and the field descriptions now say what the
+raw step means (10 is even balance, 7 is flat bass or treble). The constants are
+replaced by one `level` field constant and a table of the three tone actions with
+their highest step, which `services.py` registers in a loop. The sound modes are a
+table of preset bass levels. The README title and HACS name are new.
+
+What stays is what users' automations and dashboards depend on: the action ids, the
+`level` field, the 0 to 20 and 0 to 14 ranges, the sound-mode labels and the bass
+level each one sets. These are short functional names and settings, not prose, and
+renaming them would break every automation that uses them. New tests in
+`tests/test_services.py` and `tests/test_media_player.py` pin them, and they passed
+on the code before the rewrite.
+
+Rejected: asking for permission and keeping the text, which leaves the relicensing
+waiting on a reply for a few sentences that are quicker to rewrite; and renaming the
+actions and sound modes too, which breaks users for no gain.
+
 ## 2026-12-07, a failed link speed is saved before the error, and saving it does not reload
 
 The 2026-09-19 decision below says a speed that failed to confirm is never attempted

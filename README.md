@@ -1,4 +1,4 @@
-# Home Assistant Custom Integration: Monoprice 6-Zone Amplifier
+# Monoprice 6-Zone Amplifier for Home Assistant
 
 <!-- ha-marketplace:exclude-start -->
 [![GitHub Release](https://img.shields.io/github/v/release/trooperthorn/ha_int_monoprice_6chan?style=for-the-badge)](https://github.com/trooperthorn/ha_int_monoprice_6chan/releases)
@@ -111,7 +111,7 @@ Home Assistant 2026.12.0 or newer is required.
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=trooperthorn&repository=ha_int_monoprice_6chan&category=integration)
 
 1. Open the link above. The Marketplace (**Settings** -> **Marketplace**) offers to add this repository as a custom repository, which needs a GitHub connection.
-2. Install **RS232 - Monoprice 6-Zone Home Audio Controller**. A first install loads without a restart; an update asks for one.
+2. Install **Monoprice 6-Zone Amplifier (RS-232)**. A first install loads without a restart; an update asks for one.
 3. Go to **Settings** -> **Devices & Services** -> **Add Integration** and search for **Monoprice 6-Zone Amplifier Custom**.
 
 ### Option 2: Manual
@@ -538,3 +538,27 @@ pytest -v
 
 These tests use fakes and do not qualify a physical amplifier, clone, adapter,
 or RS-232 cable. Live qualification remains a separate release activity.
+
+---
+
+## Credits
+
+This integration is derived from the Home Assistant Core `monoprice`
+integration (Apache License 2.0), written by the Home Assistant Core
+contributors with @etsinko and @OnFreund as its codeowners. It talks to the
+amplifier through the [pymonoprice](https://github.com/OnFreund/pymonoprice)
+library (MIT License). The repository began as a fork of Brad Sanders'
+[Monoprice-6-Zone-Audio-Controller](https://github.com/thebradleysanders/Monoprice-6-Zone-Audio-Controller),
+which publishes no licence, so none of its code or text is kept here; its
+master zones, sound modes and tone controls are reimplemented in this
+repository. Protocol notes in `TODO.md` quote
+[mpr-6zhmaut-api](https://github.com/jnewland/mpr-6zhmaut-api),
+[pyxantech](https://github.com/rsnodgrass/pyxantech) and the openHAB
+`monopriceaudio` binding for reference.
+
+This project is licensed under the Apache License 2.0; see
+[LICENSE](LICENSE). [NOTICE.md](NOTICE.md) lists each source, its licence and
+the files that derive from it, and a copy of both ships inside
+`custom_components/monoprice_custom/`, which is the folder HACS installs.
+Monoprice and the other product names are trademarks of their owners, used
+only to identify the hardware.

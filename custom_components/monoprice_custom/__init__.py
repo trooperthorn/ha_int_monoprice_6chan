@@ -1,3 +1,8 @@
+# This file is derived from homeassistant/components/monoprice/__init__.py in
+# Home Assistant Core (https://github.com/home-assistant/core), which is
+# licensed under the Apache License 2.0. It was first copied from the 2022.4
+# release series, later updated to follow release 2026.5.0, and has been
+# modified in this repository. See NOTICE.md.
 """The Monoprice 6-Zone Amplifier integration."""
 
 from __future__ import annotations

@@ -109,3 +109,26 @@ def test_build_archive_is_reproducible_and_hacs_compatible(tmp_path: Path) -> No
         names = set(archive.namelist())
         assert names == {"manifest.json", "__init__.py", "translations/en.json"}
         assert json.loads(archive.read("manifest.json"))["version"] == "2026.09.02.2"
+
+
+def test_release_archive_ships_the_licence_and_notice(tmp_path: Path) -> None:
+    """The archive and HACS carry only the integration folder, so it must hold
+    the Apache-2.0 licence (section 4(a) requires recipients to get a copy),
+    the notice that records which files were modified, and the pymonoprice
+    MIT notice."""
+    component = ROOT / "custom_components" / "monoprice_custom"
+    output = tmp_path / "monoprice_custom.zip"
+
+    build_archive(ROOT, output)
+
+    with zipfile.ZipFile(output) as archive:
+        names = set(archive.namelist())
+        assert {"LICENSE", "NOTICE.md", "LICENSE.pymonoprice"} <= names
+        assert archive.read("LICENSE") == (ROOT / "LICENSE").read_bytes()
+        assert archive.read("NOTICE.md") == (component / "NOTICE.md").read_bytes()
+    assert b"Apache License\n                           Version 2.0" in (
+        ROOT / "LICENSE"
+    ).read_bytes()
+    assert b"Copyright (c) 2017 Egor Tsinko" in (
+        component / "LICENSE.pymonoprice"
+    ).read_bytes()

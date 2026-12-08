@@ -1,3 +1,8 @@
+# This file is derived from homeassistant/components/monoprice/services.yaml
+# in Home Assistant Core (https://github.com/home-assistant/core), which is
+# licensed under the Apache License 2.0. It was first copied from the 2022.4
+# release series and has been modified in this repository. See NOTICE.md.
+
 snapshot:
   target:
     entity:
@@ -17,7 +22,7 @@ set_balance:
       domain: media_player
   fields:
     level:
-      description: Integer from 0 to 20 inclusive, where 0 is full left, 10 is center and 20 is full right.
+      description: Raw balance step, 0 to 20. 0 sends all sound to the left speaker, 20 sends it all to the right, and 10 is even between the two.
       required: true
       example: "10"
       default: "0"
@@ -29,7 +34,7 @@ set_bass:
       domain: media_player
   fields:
     level:
-      description: Integer from 0 to 14 inclusive.
+      description: Raw bass step, 0 to 14. 7 is flat; lower values cut the bass and higher values boost it.
       required: true
       example: "10"
       default: "7"
@@ -41,7 +46,7 @@ set_treble:
       domain: media_player
   fields:
     level:
-      description: Integer from 0 to 14 inclusive.
+      description: Raw treble step, 0 to 14. 7 is flat; lower values cut the treble and higher values boost it.
       required: true
       example: "10"
       default: "7"

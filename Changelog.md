@@ -1,3 +1,7 @@
+12/7/26 - Relicensed under the Apache License 2.0. Earlier releases shipped with an MIT licence file copied by mistake from an unrelated project, naming that project's author. NOTICE.md lists the sources this integration derives from (Home Assistant Core's `monoprice` integration under Apache 2.0, and pymonoprice under MIT), and a copy of the licence and the notice now ships inside the integration folder, because HACS and the release archive install only that folder.
+
+12/7/26 - The balance, bass and treble actions have new names and descriptions in the action editor, and the HACS listing is now called "Monoprice 6-Zone Amplifier (RS-232)". The old text came from the unlicensed project this repository was forked from, so it was rewritten, and info.md and that project's 2022 changelog entries were removed for the same reason. Nothing automations use has changed: the action ids `set_balance`, `set_bass` and `set_treble`, their `level` field and its ranges, and the sound-mode labels and the bass level each one sets are the same.
+
 12/7/26 - Fixed: the diagnostics download showed the serial port in the entry's title, which is the port path, even though the port itself was redacted. A `/dev/serial/by-id` path carries the adapter's serial number and a `socket://` URL the bridge's address, so the title is now redacted too.
 
 12/7/26 - Fixed: a link speed that failed to confirm is now saved before the error is raised, including when sending the switch itself fails and when the `set_baud_rate` action is used, and recovery no longer replaces it with the entry's older copy, so automatic link speed does not send that speed again after the amplifier is power cycled. Saving the link state no longer reloads the integration; changing a setting still does. See docs/decisions.md.
@@ -15,7 +19,3 @@
 9/6/26 - Config flow: the USB / Serial step now matches the Davis Vantage and Elk-M1 walkthrough (same step title, port label, and description). A failed verification re-shows the port selector with the error instead of a blank confirm form, for setup and reconfigure alike.
 
 8/20/26 - Serial rework: fixed dead Text platform (never loaded), malformed baud-rate command, bass/treble number range mismatch, and unlocked raw serial writes racing the poll loop. Added PA/DND/rename/baud commands to a proper `api.py` client (switch.py's PA/DND controls previously called methods that didn't exist on the upstream library and would have crashed). Added via_device hierarchy, diagnostic entity category for the keypad sensor, reconfigure flow, configurable target baud rate, a `set_baud_rate` action, and per-zone targeted refresh after writes for lower latency.
-
-4/24/22 - Fix balance controls on number entitys and monoprice_custom.set_balance
-4/24/22 - Fix balance range monoprice_custom.set_balance from 1-19 to 0-20
-4/24/22 - Disable zones 10, 20, 30 by default, there seems to be some issues with these zones. Enable with caution.
