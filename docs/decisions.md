@@ -25,6 +25,12 @@ saves the gateway's link state in a `finally`, so a failure is in the entry befo
 poll fails, and the `set_baud_rate` action negotiates through it too. Setup loads the
 saved state into the gateway once, when it builds it; recovery no longer reads it back.
 
+A new failure only ever lowers the saved failed speed. The `set_baud_rate` action sends
+the speed it is given even above the automatic cap, so it can fail at a speed higher
+than one that already failed. Saving the higher one would loosen the cap, and the next
+automatic recovery would climb back onto the lower speed that strands the amplifier, so
+the gateway keeps the lower of the two.
+
 Saving mid-outage exposed a second problem: the update listener reloaded on any entry
 change, so saving a failure would have torn the entry down while the amplifier was
 unreachable and left the connectivity entity unavailable, which the 2026-09-19

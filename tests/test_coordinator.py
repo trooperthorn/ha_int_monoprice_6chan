@@ -654,3 +654,40 @@ async def test_set_baud_rate_action_saves_a_failed_switch(hass) -> None:
     assert coordinator.entry.data[CONF_LAST_KNOWN_BAUD] == 19200
     # The rate did not take, so it is not saved as the configured target.
     assert coordinator.entry.options[CONF_BAUD_RATE] == 9600
+
+
+async def test_a_failed_manual_switch_does_not_reopen_a_lower_failed_rate(
+    hass,
+) -> None:
+    """A failed manual switch above the cap leaves the earlier, lower cap saved.
+
+    The action sends the rate it is given even when automatic link speed has
+    already learned that a lower one fails. If that higher rate fails too, the
+    saved cap must stay at the lower rate: replacing it with the higher one
+    let the next automatic recovery climb onto the lower rate again and strand
+    the amplifier a second time.
+    """
+    api = SwitchingApi(reachable={9600, 19200})
+    gateway = MonopriceGateway(hass, api, failed_baud=38400)
+    coordinator = _coordinator(hass, gateway, **{CONF_BAUD_RATE: 115200})
+    hass.config_entries.async_update_entry(
+        coordinator.entry,
+        data={**coordinator.entry.data, CONF_FAILED_BAUD: 38400},
+    )
+    await coordinator._async_update_data()
+    assert api.switches == [19200]
+
+    remote = MonopriceRemote(coordinator, coordinator.entry.entry_id)
+    remote.hass = hass
+    with pytest.raises(serialx.SerialTimeoutException):
+        await remote.async_set_baud_rate(115200)
+
+    assert gateway.failed_baud == 38400
+    assert coordinator.entry.data[CONF_FAILED_BAUD] == 38400
+
+    api.power_cycle()
+    coordinator._link_ready = False
+    await coordinator._async_update_data()
+
+    assert 38400 not in api.switches, api.switches
+    assert gateway.current_baud_rate == 19200

@@ -168,6 +168,18 @@ class MonopriceGateway:
             ceiling = min(ceiling, usable[-1] if usable else POWER_ON_BAUD_RATE)
         return ceiling
 
+    def _record_failed(self, baud: int) -> None:
+        """Record `baud` as failed without loosening a lower failed rate.
+
+        A manual switch is sent even above the automatic cap, so it can fail
+        at a rate higher than one that already failed. The lower rate still
+        bounds what the cabling carries; replacing it with the higher one
+        would let automatic mode climb back onto it and strand the amplifier
+        again.
+        """
+        if self.failed_baud is None or baud < self.failed_baud:
+            self.failed_baud = baud
+
     def _next_rate(self, detected_baud: int, target_baud: int, auto: bool) -> int:
         """Return the rate to move to from `detected_baud`.
 
@@ -225,7 +237,7 @@ class MonopriceGateway:
                 # error propagates so the coordinator saves it. Whether the
                 # amplifier moved is unknown, so the rate it was found on
                 # stands, and the next recovery sweeps every rate anyway.
-                self.failed_baud = wanted
+                self._record_failed(wanted)
                 raise
             if confirmed:
                 self.proven_baud = max(wanted, self.proven_baud or 0)
@@ -235,7 +247,7 @@ class MonopriceGateway:
                 # so it is now at `wanted` and this end is not. Look for it
                 # before giving up: an unlucky confirmation is recoverable, a
                 # rate the wiring cannot carry is not.
-                self.failed_baud = wanted
+                self._record_failed(wanted)
                 _LOGGER.warning(
                     "Monoprice did not confirm %d baud; it is saved as failed "
                     "and automatic link speed will not try it again",
