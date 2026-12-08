@@ -22,6 +22,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.monoprice_custom.api import MonopriceCommandError
 from custom_components.monoprice_custom.const import (
     CONF_BAUD_RATE,
+    CONF_FAILED_BAUD,
     CONF_LAST_KNOWN_BAUD,
     DOMAIN,
 )
@@ -32,6 +33,8 @@ from custom_components.monoprice_custom.coordinator import (
     MAX_RETRY_INTERVAL,
     MonopriceCoordinator,
 )
+from custom_components.monoprice_custom.gateway import MonopriceGateway
+from custom_components.monoprice_custom.remote import MonopriceRemote
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -508,3 +511,146 @@ async def test_rejected_poll_is_still_logged_at_error(hass, caplog) -> None:
         r.levelno for r in records if "outage 1 started" in r.getMessage()
     ] == [logging.WARNING]
     assert not [r for r in records if "is unavailable" in r.getMessage()]
+
+
+class SwitchingApi:
+    """Client fake for an amplifier that changes rate on receipt, as the 10761 does.
+
+    `reachable` is the set of rates the cabling can carry. A switch to any
+    other rate moves the amplifier there anyway and leaves it unanswerable
+    until `power_cycle` puts it back at 9600.
+    """
+
+    def __init__(
+        self, *, reachable: set[int], switch_error: Exception | None = None
+    ) -> None:
+        self.at = 9600
+        self.current_baud_rate = 9600
+        self.reachable = reachable
+        self.switch_error = switch_error
+        self.switches: list[int] = []
+
+    def power_cycle(self) -> None:
+        self.at = 9600
+
+    def probe_baud_rate(self, baud: int) -> bool:
+        self.current_baud_rate = baud
+        return baud == self.at and baud in self.reachable
+
+    def set_baud_rate(self, baud: int) -> bool:
+        self.switches.append(baud)
+        if self.switch_error is not None:
+            raise self.switch_error
+        original = self.current_baud_rate
+        self.at = baud
+        if baud in self.reachable:
+            self.current_baud_rate = baud
+            return True
+        self.current_baud_rate = original
+        return False
+
+    def all_zone_status(self, unit: int) -> list[ZoneStatus]:
+        return [
+            ZoneStatus(unit * 10 + z, False, True, False, False, 10, 7, 7, 10, 1, True)
+            for z in range(1, 7)
+        ]
+
+    def zone_status(self, zone: int) -> None:
+        # Expansion probes: no unit 2 or 3.
+        return None
+
+
+def _real_gateway_coordinator(hass, api: SwitchingApi, target: int = 19200):
+    """Return a coordinator over a real gateway, climbing toward `target`."""
+    gateway = MonopriceGateway(hass, api)
+    return _coordinator(hass, gateway, **{CONF_BAUD_RATE: target}), gateway
+
+
+async def test_a_switch_that_strands_the_amplifier_is_saved_and_not_retried(
+    hass,
+) -> None:
+    """A rate that left the amplifier unreachable is saved before the poll fails.
+
+    The amplifier switches on receipt, so once the switch is unconfirmed and
+    the sweep cannot find it, it sits at the new rate until it loses power.
+    That failure is the one the entry has to remember: kept only in memory, it
+    was replaced with the entry's stale value on the next recovery, and the
+    same rate was tried again as soon as the power cycle made it reachable.
+    """
+    api = SwitchingApi(reachable={9600})
+    coordinator, gateway = _real_gateway_coordinator(hass, api)
+
+    with pytest.raises(UpdateFailedUnreachable):
+        await coordinator._async_update_data()
+
+    assert api.switches == [19200]
+    assert coordinator.entry.data[CONF_FAILED_BAUD] == 19200
+    # Where the amplifier went, so the outage reads as a power cycle when it
+    # comes back at 9600.
+    assert coordinator.entry.data[CONF_LAST_KNOWN_BAUD] == 19200
+
+    api.power_cycle()
+    await coordinator._async_update_data()
+
+    assert api.switches == [19200], "the rate that stranded it is not tried again"
+    assert gateway.failed_baud == 19200
+    assert gateway.current_baud_rate == 9600
+    assert coordinator.last_outage_cause == CAUSE_POWER_CYCLE
+
+
+async def test_a_switch_that_raises_is_saved_as_failed(hass) -> None:
+    """An error while sending the switch is saved as a failed rate.
+
+    The write can fail after the amplifier has read the command, so the rate
+    is treated like one that went unconfirmed, and the next recovery does not
+    send it again.
+    """
+    api = SwitchingApi(
+        reachable={9600, 19200},
+        switch_error=serialx.SerialTimeoutException("Write timeout"),
+    )
+    coordinator, gateway = _real_gateway_coordinator(hass, api)
+
+    with pytest.raises(UpdateFailedUnreachable):
+        await coordinator._async_update_data()
+
+    assert coordinator.entry.data[CONF_FAILED_BAUD] == 19200
+
+    api.switch_error = None
+    await coordinator._async_update_data()
+
+    assert api.switches == [19200]
+    assert gateway.current_baud_rate == 9600
+
+
+async def test_recovery_keeps_what_the_gateway_learned(hass) -> None:
+    """Recovery never replaces the gateway's lessons with the entry's older copy."""
+    gateway = FakeGateway()
+    coordinator = _coordinator(hass, gateway)
+    # Learned while running and not yet in the entry.
+    gateway.failed_baud = 19200
+
+    await coordinator._async_update_data()
+
+    assert gateway.failed_baud == 19200
+    assert coordinator.entry.data[CONF_FAILED_BAUD] == 19200
+
+
+async def test_set_baud_rate_action_saves_a_failed_switch(hass) -> None:
+    """The action's failed switch is saved like the coordinator's own.
+
+    Otherwise the next restart would forget it, and the rate would only be
+    kept off limits for as long as this gateway lives.
+    """
+    api = SwitchingApi(reachable={9600})
+    coordinator, _ = _real_gateway_coordinator(hass, api, target=9600)
+    remote = MonopriceRemote(coordinator, coordinator.entry.entry_id)
+    remote.hass = hass
+
+    with pytest.raises(serialx.SerialTimeoutException):
+        await remote.async_set_baud_rate(19200)
+
+    assert coordinator.entry.data[CONF_FAILED_BAUD] == 19200
+    assert coordinator.entry.data[CONF_LAST_KNOWN_BAUD] == 19200
+    # The rate did not take, so it is not saved as the configured target.
+    assert coordinator.entry.options[CONF_BAUD_RATE] == 9600

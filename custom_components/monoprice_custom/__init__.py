@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import Any, Final, TypeAlias
 
 import serialx
 from homeassistant.config_entries import ConfigEntry
@@ -18,9 +18,11 @@ from .api import get_monoprice_extended
 from .const import (
     CONF_BAUD_RATE,
     CONF_DEVICE_IDENTITY,
+    CONF_FAILED_BAUD,
     CONF_IDENTITY_KIND,
     CONF_LAST_KNOWN_BAUD,
     CONF_NOT_FIRST_RUN,
+    CONF_PROVEN_BAUD,
     CONF_SOURCES,
     DOMAIN,
     PLATFORMS,
@@ -36,6 +38,21 @@ _LOGGER = logging.getLogger(__name__)
 # Set up from config entries only; async_setup exists to register services.
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
+# Entry data the coordinator writes as it learns the link, including while the
+# amplifier is unreachable. The running gateway already holds these values, so
+# a change to them alone is not a reason to reload.
+_LINK_STATE_KEYS: Final = frozenset(
+    {CONF_LAST_KNOWN_BAUD, CONF_PROVEN_BAUD, CONF_FAILED_BAUD}
+)
+
+
+def _settings(entry: ConfigEntry) -> dict[str, Any]:
+    """Return what a reload would apply: the options and the other entry data."""
+    return {
+        "data": {k: v for k, v in entry.data.items() if k not in _LINK_STATE_KEYS},
+        "options": dict(entry.options),
+    }
+
 
 @dataclass
 class MonopriceData:
@@ -44,6 +61,8 @@ class MonopriceData:
     coordinator: MonopriceCoordinator
     gateway: MonopriceGateway
     first_run: bool
+    # The settings this setup applied, for the update listener to compare.
+    settings: dict[str, Any]
 
 
 MonopriceConfigEntry: TypeAlias = ConfigEntry[MonopriceData]
@@ -103,6 +122,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) ->
         hass,
         monoprice,
         int(entry.data.get(CONF_LAST_KNOWN_BAUD, POWER_ON_BAUD_RATE)),
+        proven_baud=entry.data.get(CONF_PROVEN_BAUD),
+        failed_baud=entry.data.get(CONF_FAILED_BAUD),
     )
     coordinator = MonopriceCoordinator(hass, gateway, entry)
 
@@ -128,6 +149,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) ->
         coordinator=coordinator,
         gateway=gateway,
         first_run=first_run,
+        settings=_settings(entry),
     )
 
     # via_device_id must name an already-registered device, so the controller
@@ -157,5 +179,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: MonopriceConfigEntry) -
 
 
 async def _update_listener(hass: HomeAssistant, entry: MonopriceConfigEntry) -> None:
-    """Handle options update."""
+    """Reload when a setting changed, not when the link state was saved.
+
+    The coordinator saves the link state mid-outage too, after a switch that
+    left the amplifier unreachable. Reloading for that would tear the entry
+    down and leave the connectivity entity unavailable, when it should be
+    reporting the outage; see docs/decisions.md.
+    """
+    data = getattr(entry, "runtime_data", None)
+    if data is not None and _settings(entry) == data.settings:
+        return
     await hass.config_entries.async_reload(entry.entry_id)

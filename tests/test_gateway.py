@@ -298,6 +298,38 @@ class TestFailedSwitchRecovery(unittest.IsolatedAsyncioTestCase):
         self.assertIn("9600", message)
         self.assertEqual(gw.failed_baud, 19200)
 
+    async def test_a_lost_amplifier_is_last_known_at_the_rate_it_moved_to(self):
+        # It switched on receipt, so the new rate is where it is, reachable or
+        # not. Recording that rate is what lets the outage that a power cycle
+        # ends be read as one: the link was above 9600 and came back at 9600.
+        gw, _ = self._gateway(confirms=False, reachable_after=None)
+        with self.assertRaises(serialx.SerialTimeoutException):
+            await gw.async_ensure_link(19200, auto=True)
+        self.assertEqual(gw.last_known_baud, 19200)
+
+    async def test_a_switch_that_raises_is_recorded_as_failed(self):
+        # The write can fail after the amplifier has read the command, and it
+        # switches on receipt, so the rate is no safer to try again than one
+        # that went unconfirmed. The error still reaches the caller.
+        error = serialx.SerialTimeoutException("Write timeout")
+
+        def set_baud_rate(baud):
+            raise error
+
+        api = SimpleNamespace(
+            current_baud_rate=9600,
+            probe_baud_rate=lambda b: b == 9600,
+            set_baud_rate=set_baud_rate,
+        )
+        gw = gateway_module.MonopriceGateway(FakeHass(), api)
+        with self.assertRaises(serialx.SerialTimeoutException) as caught:
+            await gw.async_ensure_link(19200, auto=True)
+        self.assertIs(caught.exception, error)
+        self.assertEqual(gw.failed_baud, 19200)
+        # Whether it moved is unknown, so the rate it was found on stands, and
+        # the next recovery sweep looks for it at every rate anyway.
+        self.assertEqual(gw.last_known_baud, 9600)
+
     async def test_a_confirmed_switch_is_remembered_as_proven(self):
         gw, _ = self._gateway(confirms=True, reachable_after=19200)
         baud = await gw.async_ensure_link(19200, auto=True)

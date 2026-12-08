@@ -10,7 +10,7 @@ from typing import Any
 
 import serialx
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
@@ -153,30 +153,42 @@ class MonopriceCoordinator(DataUpdateCoordinator[dict[int, ZoneStatus]]):
         """
         if self._link_ready:
             return False
-        previous_baud = self.gateway.last_known_baud
-        # Seed what the hardware taught us last time, so a rate already proven
-        # is returned to directly and one that failed is never retried.
-        self.gateway.proven_baud = self.entry.data.get(CONF_PROVEN_BAUD)
-        self.gateway.failed_baud = self.entry.data.get(CONF_FAILED_BAUD)
-
-        detected_baud = await self.gateway.async_ensure_link(
-            self.target_baud_rate, self.auto_link_speed
-        )
+        await self.async_negotiate_link(self.target_baud_rate, self.auto_link_speed)
         self._link_ready = True
         self._next_expansion_discovery = 0.0
+        return True
 
+    async def async_negotiate_link(self, target_baud: int, auto: bool) -> int:
+        """Negotiate the link through the gateway and save what it learned.
+
+        Saved whether negotiation succeeds or raises. A switch that leaves the
+        amplifier unreachable raises, and that is the lesson that matters
+        most: kept only in memory, a restart forgets it and tries the same
+        rate again as soon as a power cycle makes the amplifier reachable.
+        The `set_baud_rate` action comes through here too, so its outcome is
+        saved the same way.
+        """
+        try:
+            return await self.gateway.async_ensure_link(target_baud, auto)
+        finally:
+            self._async_save_link_state()
+
+    @callback
+    def _async_save_link_state(self) -> None:
+        """Write the gateway's link state to the entry when it has changed.
+
+        The update listener in `__init__.py` does not reload for these keys
+        alone, so this is safe mid-outage.
+        """
         learned = {
-            CONF_LAST_KNOWN_BAUD: detected_baud,
+            CONF_LAST_KNOWN_BAUD: self.gateway.last_known_baud,
             CONF_PROVEN_BAUD: self.gateway.proven_baud,
             CONF_FAILED_BAUD: self.gateway.failed_baud,
         }
-        if detected_baud != previous_baud or any(
-            self.entry.data.get(key) != value for key, value in learned.items()
-        ):
+        if any(self.entry.data.get(key) != value for key, value in learned.items()):
             self.hass.config_entries.async_update_entry(
                 self.entry, data={**self.entry.data, **learned}
             )
-        return True
 
     async def _async_read_unit(self, unit: int) -> dict[int, ZoneStatus]:
         """Read one unit's zones with a single `?N0` query.
