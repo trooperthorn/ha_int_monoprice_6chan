@@ -469,8 +469,9 @@ Monoprice → the three dots**.
 **Download diagnostics** gives a JSON file with the connection state, current
 and target link speed, which units are active and what each expansion probe
 did, the outage history including whether the last one looked like a power cut
-or a cable fault, and every zone's state. Your serial port path and device
-identity are redacted, and no raw serial content is included.
+or a cable fault, and every zone's state. Your serial port path (which is also
+the entry's title) and device identity are redacted, and no raw serial content
+is included.
 
 **Enable debug logging**, reproduce the problem, then **Disable debug logging**
 — Home Assistant downloads the log for you at that point. Debug output covers

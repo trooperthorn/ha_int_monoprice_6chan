@@ -2,6 +2,50 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-07, a failed link speed is saved before the error, and saving it does not reload
+
+The 2026-09-19 decision below says a speed that failed to confirm is never attempted
+again, and three gaps broke that. The coordinator wrote the learned speeds to the entry
+only after a successful negotiation, so the failure that matters most, a switch the
+amplifier took but the sweep then could not find, raised before anything was saved.
+Every recovery then reloaded `proven_baud` and `failed_baud` from the entry, replacing
+what the gateway had just learned with the older copy, so once a power cycle made the
+amplifier reachable again the same speed was sent again and stranded it again. And an
+exception while sending the switch (a write timeout or a failed port) escaped the
+gateway without being recorded at all.
+
+Now the gateway records the failed speed before any error leaves it, including an
+exception from `api.set_baud_rate`, which is treated like an unconfirmed switch because
+the amplifier may have read the command before the write failed. When the sweep cannot
+find the amplifier after an unconfirmed switch, `last_known_baud` becomes the speed it
+moved to, so the outage reads as a power cycle when the amplifier comes back at 9600.
+After a send that raised, the speed it was found on stands, since whether it moved is
+unknown and the next recovery sweeps every speed anyway. `coordinator.async_negotiate_link`
+saves the gateway's link state in a `finally`, so a failure is in the entry before the
+poll fails, and the `set_baud_rate` action negotiates through it too. Setup loads the
+saved state into the gateway once, when it builds it; recovery no longer reads it back.
+
+A new failure only ever lowers the saved failed speed. The `set_baud_rate` action sends
+the speed it is given even above the automatic cap, so it can fail at a speed higher
+than one that already failed. Saving the higher one would loosen the cap, and the next
+automatic recovery would climb back onto the lower speed that strands the amplifier, so
+the gateway keeps the lower of the two.
+
+Saving mid-outage exposed a second problem: the update listener reloaded on any entry
+change, so saving a failure would have torn the entry down while the amplifier was
+unreachable and left the connectivity entity unavailable, which the 2026-09-19
+connectivity decision exists to prevent. The listener now compares the options and the
+rest of the entry data with what setup applied and reloads only when they differ; a
+change to `last_known_baud`, `proven_baud` or `failed_baud` alone does not reload. That
+also ends the reload that followed every recovery that learned something, and with it
+the extra climb step the fresh setup took.
+
+Rejected: saving only on the next successful recovery, which loses the failure if Home
+Assistant restarts before the amplifier is power cycled; merging the entry's values
+with the gateway's on each recovery instead of loading them once, which keeps two
+sources for one fact; and keeping the reload on every change and accepting setup
+retries mid-outage, which hides the outage the connectivity entity is there to report.
+
 ## 2026-12-07, Marketplace metadata, README markers, and no ignored HACS checks
 
 The manifest lists `categories: ["media_entertainment.speakers_audio"]` and

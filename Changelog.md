@@ -1,3 +1,7 @@
+12/7/26 - Fixed: the diagnostics download showed the serial port in the entry's title, which is the port path, even though the port itself was redacted. A `/dev/serial/by-id` path carries the adapter's serial number and a `socket://` URL the bridge's address, so the title is now redacted too.
+
+12/7/26 - Fixed: a link speed that failed to confirm is now saved before the error is raised, including when sending the switch itself fails and when the `set_baud_rate` action is used, and recovery no longer replaces it with the entry's older copy, so automatic link speed does not send that speed again after the amplifier is power cycled. Saving the link state no longer reloads the integration; changing a setting still does. See docs/decisions.md.
+
 12/6/26 - Polling: each unit is read with one `?N0` query instead of six zone queries, and a master control's refresh likewise; the wake sent before every poll is gone (its reply could be read as zone 11's status). Entities are only rewritten when a zone actually changed. See docs/decisions.md.
 
 12/6/26 - Fixed: restoring a master zone's snapshot only restored the unit's first zone; it now reaches the whole unit (honouring the exclusion list), each restore write is paced like any other command, and the restored volume respects the configured maximum. Volume up/down step from the amplifier's own value instead of rounding through a fraction. A malformed stored baud-rate option falls back to 9600 instead of failing every poll. Removed the unused `zone_field_status` API method.

@@ -54,6 +54,9 @@ class MonopriceGateway:
         hass: HomeAssistant,
         api: MonopriceExtended,
         last_known_baud: int = POWER_ON_BAUD_RATE,
+        *,
+        proven_baud: int | None = None,
+        failed_baud: int | None = None,
     ) -> None:
         """Initialize the client owner."""
         self.hass = hass
@@ -73,10 +76,12 @@ class MonopriceGateway:
         # this is what tells a power event apart from a link fault.
         self.last_detected_baud: int | None = None
         # Learned from the hardware: the highest rate confirmed on this
-        # cabling, and the lowest that failed to confirm. Seeded from the
-        # config entry and written back by the coordinator.
-        self.proven_baud: int | None = None
-        self.failed_baud: int | None = None
+        # cabling, and the lowest that failed to confirm. Seeded once from the
+        # config entry when setup builds the gateway, and written back by the
+        # coordinator after every negotiation, failed or not. Never re-read
+        # from the entry after that: the values here are the newer ones.
+        self.proven_baud = proven_baud
+        self.failed_baud = failed_baud
         self._last_command_at = 0.0
 
     @property
@@ -163,6 +168,18 @@ class MonopriceGateway:
             ceiling = min(ceiling, usable[-1] if usable else POWER_ON_BAUD_RATE)
         return ceiling
 
+    def _record_failed(self, baud: int) -> None:
+        """Record `baud` as failed without loosening a lower failed rate.
+
+        A manual switch is sent even above the automatic cap, so it can fail
+        at a rate higher than one that already failed. The lower rate still
+        bounds what the cabling carries; replacing it with the higher one
+        would let automatic mode climb back onto it and strand the amplifier
+        again.
+        """
+        if self.failed_baud is None or baud < self.failed_baud:
+            self.failed_baud = baud
+
     def _next_rate(self, detected_baud: int, target_baud: int, auto: bool) -> int:
         """Return the rate to move to from `detected_baud`.
 
@@ -211,7 +228,18 @@ class MonopriceGateway:
             self.failed_baud,
         )
         if wanted != detected_baud:
-            if self.api.set_baud_rate(wanted):
+            try:
+                confirmed = self.api.set_baud_rate(wanted)
+            except Exception:
+                # The write can fail after the amplifier has read the command,
+                # and it switches on receipt, so this rate is no safer to try
+                # again than one that went unconfirmed. Record it before the
+                # error propagates so the coordinator saves it. Whether the
+                # amplifier moved is unknown, so the rate it was found on
+                # stands, and the next recovery sweeps every rate anyway.
+                self._record_failed(wanted)
+                raise
+            if confirmed:
                 self.proven_baud = max(wanted, self.proven_baud or 0)
                 detected_baud = wanted
             else:
@@ -219,14 +247,18 @@ class MonopriceGateway:
                 # so it is now at `wanted` and this end is not. Look for it
                 # before giving up: an unlucky confirmation is recoverable, a
                 # rate the wiring cannot carry is not.
-                self.failed_baud = wanted
+                self._record_failed(wanted)
                 _LOGGER.warning(
-                    "Monoprice did not confirm %d baud; it will not be tried "
-                    "again on this connection",
+                    "Monoprice did not confirm %d baud; it is saved as failed "
+                    "and automatic link speed will not try it again",
                     wanted,
                 )
                 relocated = self._locate_sync(wanted)
                 if relocated is None:
+                    # It is at `wanted`, unreachable there until it loses
+                    # power. Recording that as where the link was is what lets
+                    # the outage read as a power cycle when it returns at 9600.
+                    self.last_known_baud = wanted
                     raise serialx.SerialTimeoutException(
                         f"Monoprice did not confirm {wanted} baud and cannot be "
                         "found at any supported rate. Remove power from the "

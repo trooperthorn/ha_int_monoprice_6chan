@@ -48,9 +48,11 @@ class MonopriceRemote(CoordinatorEntity, RemoteEntity):
 
         Called explicitly, so it goes to the requested rate directly rather
         than climbing toward it: someone naming a rate in a service call means
-        that rate, not a ceiling.
+        that rate, not a ceiling. Negotiated through the coordinator so a
+        failed switch is saved to the entry before the error reaches the
+        caller, like one from the coordinator's own recovery.
         """
-        await self.coordinator.gateway.async_ensure_link(baud_rate, auto=False)
+        await self.coordinator.async_negotiate_link(baud_rate, auto=False)
         self.hass.config_entries.async_update_entry(
             self.coordinator.entry,
             options={
