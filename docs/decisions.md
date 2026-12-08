@@ -2,6 +2,32 @@
 
 Dated decisions with the alternative rejected and why.
 
+## 2026-12-07, the project is licensed under Apache 2.0, and the licence ships in the integration folder
+
+The `LICENSE` file was an MIT licence copied by mistake from an unrelated project,
+with that project's author as the copyright holder, so it did not describe this
+code at all. The integration is derived from Home Assistant Core's `monoprice`
+integration, which is Apache 2.0, and most of what is left is new work by this
+repository's owner, so the project now uses the Apache License 2.0 with
+trooperthorn as the holder. `NOTICE.md` credits Home Assistant Core and
+pymonoprice (MIT, whose full notice is kept), records that the repository began as
+a fork of an unlicensed project whose material is gone (see the entry above), and
+credits the projects `TODO.md` quotes for reference.
+
+Apache 2.0 requires that anyone who receives the work gets a copy of the licence,
+and that modified files say they were modified. HACS copies only
+`custom_components/monoprice_custom/` and the release archive packs only that folder,
+so a licence at the repository root never reaches an install. The folder therefore
+holds its own `LICENSE`, a short `NOTICE.md` and `LICENSE.pymonoprice`, and
+`build_release_artifacts.py` already packs every file in the folder. A test builds
+the real archive and fails if any of the three is missing. The Python and YAML files
+derived from core carry a header naming the core file; the JSON files cannot hold
+comments, so the notices list them instead.
+
+Rejected: keeping MIT with the right holder, which would drop the Apache terms the
+core-derived files must keep; and a root-only `LICENSE`, which leaves every install
+without one.
+
 ## 2026-12-07, nothing written in the parent fork stays, but the names automations call do
 
 This repository is a GitHub fork of Brad Sanders' Monoprice-6-Zone-Audio-Controller,

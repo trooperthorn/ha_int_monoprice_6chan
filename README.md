@@ -538,3 +538,27 @@ pytest -v
 
 These tests use fakes and do not qualify a physical amplifier, clone, adapter,
 or RS-232 cable. Live qualification remains a separate release activity.
+
+---
+
+## Credits
+
+This integration is derived from the Home Assistant Core `monoprice`
+integration (Apache License 2.0), written by the Home Assistant Core
+contributors with @etsinko and @OnFreund as its codeowners. It talks to the
+amplifier through the [pymonoprice](https://github.com/OnFreund/pymonoprice)
+library (MIT License). The repository began as a fork of Brad Sanders'
+[Monoprice-6-Zone-Audio-Controller](https://github.com/thebradleysanders/Monoprice-6-Zone-Audio-Controller),
+which publishes no licence, so none of its code or text is kept here; its
+master zones, sound modes and tone controls are reimplemented in this
+repository. Protocol notes in `TODO.md` quote
+[mpr-6zhmaut-api](https://github.com/jnewland/mpr-6zhmaut-api),
+[pyxantech](https://github.com/rsnodgrass/pyxantech) and the openHAB
+`monopriceaudio` binding for reference.
+
+This project is licensed under the Apache License 2.0; see
+[LICENSE](LICENSE). [NOTICE.md](NOTICE.md) lists each source, its licence and
+the files that derive from it, and a copy of both ships inside
+`custom_components/monoprice_custom/`, which is the folder HACS installs.
+Monoprice and the other product names are trademarks of their owners, used
+only to identify the hardware.

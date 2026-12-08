@@ -1,3 +1,7 @@
+# This file is derived from homeassistant/components/monoprice/const.py in
+# Home Assistant Core (https://github.com/home-assistant/core), which is
+# licensed under the Apache License 2.0. It was first copied from the 2022.4
+# release series and has been modified in this repository. See NOTICE.md.
 """Constants for the Monoprice 6-Zone Amplifier Media Player component."""
 
 from homeassistant.const import Platform

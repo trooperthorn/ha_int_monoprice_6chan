@@ -1,3 +1,7 @@
+# This file is based on homeassistant/components/monoprice/services.py in
+# Home Assistant Core (https://github.com/home-assistant/core), which is
+# licensed under the Apache License 2.0. It follows release 2026.5.0 and has
+# been modified in this repository. See NOTICE.md.
 """Entity services for the Monoprice integration."""
 from __future__ import annotations
 
