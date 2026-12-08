@@ -1,4 +1,4 @@
-"""Media player write paths: volume steps and snapshot restore."""
+"""Media player write paths: volume steps, sound modes, and snapshot restore."""
 
 from __future__ import annotations
 
@@ -173,3 +173,34 @@ async def test_target_baud_rate_tolerates_bad_options(
     coordinator = MonopriceCoordinator(hass, SimpleNamespace(), entry)
 
     assert coordinator.target_baud_rate == expected
+
+
+async def test_sound_mode_list_keeps_its_labels(hass) -> None:
+    """Automations select sound modes by label, so the labels must not change."""
+    zone, _ = _zone(hass, 11)
+
+    assert zone.sound_mode_list == ["Normal", "High Bass", "Medium Bass", "Low Bass"]
+    assert zone.sound_mode == "Normal"
+
+
+@pytest.mark.parametrize(
+    ("mode", "bass"),
+    (
+        ("Normal", 7),
+        ("High Bass", 12),
+        ("Medium Bass", 10),
+        ("Low Bass", 3),
+        # A label the list does not offer falls back to the flat setting.
+        ("Loudness", 7),
+    ),
+)
+async def test_sound_mode_sets_the_bass_wire_value(
+    hass, mode: str, bass: int
+) -> None:
+    """Each sound mode is a preset bass level, sent as the raw 0 to 14 value."""
+    zone, execute = _zone(hass, 11)
+
+    await zone.async_select_sound_mode(mode)
+
+    assert _sent(execute) == [("set_bass", 11, bass)]
+    assert zone.sound_mode == mode

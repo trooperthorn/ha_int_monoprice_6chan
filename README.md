@@ -1,4 +1,4 @@
-# Home Assistant Custom Integration: Monoprice 6-Zone Amplifier
+# Monoprice 6-Zone Amplifier for Home Assistant
 
 <!-- ha-marketplace:exclude-start -->
 [![GitHub Release](https://img.shields.io/github/v/release/trooperthorn/ha_int_monoprice_6chan?style=for-the-badge)](https://github.com/trooperthorn/ha_int_monoprice_6chan/releases)
@@ -111,7 +111,7 @@ Home Assistant 2026.12.0 or newer is required.
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=trooperthorn&repository=ha_int_monoprice_6chan&category=integration)
 
 1. Open the link above. The Marketplace (**Settings** -> **Marketplace**) offers to add this repository as a custom repository, which needs a GitHub connection.
-2. Install **RS232 - Monoprice 6-Zone Home Audio Controller**. A first install loads without a restart; an update asks for one.
+2. Install **Monoprice 6-Zone Amplifier (RS-232)**. A first install loads without a restart; an update asks for one.
 3. Go to **Settings** -> **Devices & Services** -> **Add Integration** and search for **Monoprice 6-Zone Amplifier Custom**.
 
 ### Option 2: Manual

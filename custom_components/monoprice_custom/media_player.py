@@ -31,6 +31,17 @@ from .zones import is_master
 
 _LOGGER = logging.getLogger(__name__)
 
+# Sound modes are bass presets, given as the raw 0 to 14 wire value where 7 is
+# flat. The labels are what automations select, so they stay as they are; the
+# first one is the default and the fallback for a label not listed here.
+SOUND_MODE_BASS: dict[str, int] = {
+    "Normal": 7,
+    "High Bass": 12,
+    "Medium Bass": 10,
+    "Low Bass": 3,
+}
+DEFAULT_SOUND_MODE = next(iter(SOUND_MODE_BASS))
+
 
 @callback
 def _get_sources_from_dict(
@@ -72,12 +83,7 @@ async def async_setup_entry(
 class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
     _attr_name = None
-    _attr_sound_mode_list: ClassVar[list[str]] = [
-        "Normal",
-        "High Bass",
-        "Medium Bass",
-        "Low Bass",
-    ]
+    _attr_sound_mode_list: ClassVar[list[str]] = list(SOUND_MODE_BASS)
 
     def __init__(
         self,
@@ -101,7 +107,7 @@ class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
             | MediaPlayerEntityFeature.SELECT_SOUND_MODE
         )
         self._snapshot = None
-        self._sound_mode = "Normal"
+        self._sound_mode = DEFAULT_SOUND_MODE
 
     @property
     def state(self) -> MediaPlayerState | None:
@@ -206,11 +212,9 @@ class MonopriceZone(MonopriceZoneEntity, MediaPlayerEntity):
             await self.coordinator.async_refresh_zone(self._zone_id)
 
     async def async_select_sound_mode(self, sound_mode: str) -> None:
+        preset = SOUND_MODE_BASS.get(sound_mode, SOUND_MODE_BASS[DEFAULT_SOUND_MODE])
         self._sound_mode = sound_mode
-        bass_level = {"High Bass": 12, "Medium Bass": 10, "Low Bass": 3}.get(
-            sound_mode, 7
-        )
-        await self._async_send("set_bass", bass_level)
+        await self._async_send("set_bass", preset)
         await self.coordinator.async_refresh_zone(self._zone_id)
 
     async def async_snapshot(self) -> None:

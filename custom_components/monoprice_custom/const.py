@@ -85,14 +85,14 @@ CONF_NOT_FIRST_RUN = "not_first_run"
 
 SERVICE_SNAPSHOT = "snapshot"
 SERVICE_RESTORE = "restore"
-SERVICE_SET_BALANCE = "set_balance"
-SERVICE_SET_BASS = "set_bass"
-SERVICE_SET_TREBLE = "set_treble"
 SERVICE_SET_BAUD_RATE = "set_baud_rate"
 
 ATTR_BAUD_RATE = "baud_rate"
 
-# Raw wire-protocol values, not the display values; see docs/protocol.md.
-ATTR_BALANCE = "level"
-ATTR_BASS = "level"
-ATTR_TREBLE = "level"
+# The zone tone actions, mapped to the highest raw step each accepts. The
+# names and the one `level` field they share are what users' automations
+# call, so they stay fixed. A level is the wire value the amplifier takes
+# (balance 0 to 20, bass and treble 0 to 14), not the signed value the
+# number entities display; see docs/protocol.md.
+TONE_ACTION_MAX_LEVEL = {"set_balance": 20, "set_bass": 14, "set_treble": 14}
+ATTR_LEVEL = "level"

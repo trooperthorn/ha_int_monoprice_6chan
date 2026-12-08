@@ -130,9 +130,10 @@ and the display conventions are independently confirmed: the openHAB
 bass -7/0/+7 wrote wire 0/7/14 and balance -10/0/+10 wrote wire 0/10/20, every
 one reading back unchanged.
 `number.py` displays the translated signed value to the user and translates
-back to the 0-14/0-20 wire value before sending. `const.py`'s
-`ATTR_BALANCE`/`ATTR_BASS`/`ATTR_TREBLE` service fields carry the raw wire
-value, not the display value.
+back to the 0-14/0-20 wire value before sending. The `level` field of the
+`set_balance`, `set_bass` and `set_treble` actions (`ATTR_LEVEL` and
+`TONE_ACTION_MAX_LEVEL` in `const.py`) carries the raw wire value, not the
+display value.
 
 ## Command timing
 

@@ -216,16 +216,16 @@
       "description": "Restores a snapshot of the media player zone."
     },
     "set_balance": {
-      "name": "Set Balance",
-      "description": "Set the zone balance level."
+      "name": "Zone balance",
+      "description": "Shifts a zone's sound between its left and right speakers."
     },
     "set_bass": {
-      "name": "Set Bass",
-      "description": "Set the bass level."
+      "name": "Zone bass",
+      "description": "Cuts or boosts a zone's bass."
     },
     "set_treble": {
-      "name": "Set Treble",
-      "description": "Set treble level."
+      "name": "Zone treble",
+      "description": "Cuts or boosts a zone's treble."
     },
     "set_baud_rate": {
       "name": "Set link speed",

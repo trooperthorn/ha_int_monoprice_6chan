@@ -9,28 +9,23 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
 
 from .const import (
-    ATTR_BALANCE,
-    ATTR_BASS,
     ATTR_BAUD_RATE,
-    ATTR_TREBLE,
+    ATTR_LEVEL,
     SERVICE_RESTORE,
-    SERVICE_SET_BALANCE,
-    SERVICE_SET_BASS,
     SERVICE_SET_BAUD_RATE,
-    SERVICE_SET_TREBLE,
     SERVICE_SNAPSHOT,
+    TONE_ACTION_MAX_LEVEL,
 )
 from .serial import SUPPORTED_BAUD_RATES
 
-SET_BALANCE_SCHEMA = {
-    vol.Required(ATTR_BALANCE): vol.All(cv.positive_int, vol.Range(min=0, max=20))
-}
-SET_BASS_SCHEMA = {
-    vol.Required(ATTR_BASS): vol.All(cv.positive_int, vol.Range(min=0, max=14))
-}
-SET_TREBLE_SCHEMA = {
-    vol.Required(ATTR_TREBLE): vol.All(cv.positive_int, vol.Range(min=0, max=14))
-}
+
+def _level_schema(highest: int) -> dict:
+    """Return the schema for a tone action: one raw step from 0 to `highest`."""
+    return {
+        vol.Required(ATTR_LEVEL): vol.All(
+            cv.positive_int, vol.Range(min=0, max=highest)
+        )
+    }
 
 
 @callback
@@ -52,30 +47,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
         schema=None,
         func="async_restore",
     )
-    service.async_register_platform_entity_service(
-        hass,
-        MEDIA_PLAYER_DOMAIN,
-        SERVICE_SET_BALANCE,
-        entity_domain=MEDIA_PLAYER_DOMAIN,
-        schema=SET_BALANCE_SCHEMA,
-        func="async_set_balance",
-    )
-    service.async_register_platform_entity_service(
-        hass,
-        MEDIA_PLAYER_DOMAIN,
-        SERVICE_SET_BASS,
-        entity_domain=MEDIA_PLAYER_DOMAIN,
-        schema=SET_BASS_SCHEMA,
-        func="async_set_bass",
-    )
-    service.async_register_platform_entity_service(
-        hass,
-        MEDIA_PLAYER_DOMAIN,
-        SERVICE_SET_TREBLE,
-        entity_domain=MEDIA_PLAYER_DOMAIN,
-        schema=SET_TREBLE_SCHEMA,
-        func="async_set_treble",
-    )
+    # Each tone action calls the entity method of the same name, so
+    # `set_bass` runs `MonopriceZone.async_set_bass`.
+    for action, highest in TONE_ACTION_MAX_LEVEL.items():
+        service.async_register_platform_entity_service(
+            hass,
+            MEDIA_PLAYER_DOMAIN,
+            action,
+            entity_domain=MEDIA_PLAYER_DOMAIN,
+            schema=_level_schema(highest),
+            func=f"async_{action}",
+        )
     service.async_register_platform_entity_service(
         hass,
         REMOTE_DOMAIN,
