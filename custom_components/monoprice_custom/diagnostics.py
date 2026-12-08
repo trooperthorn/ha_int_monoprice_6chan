@@ -11,7 +11,10 @@ from .__init__ import MonopriceConfigEntry
 from .const import CONF_DEVICE_IDENTITY
 from .serial import EXPANSION_PROBE_SPACING
 
-TO_REDACT = {"unique_id", "port", CONF_DEVICE_IDENTITY}
+# Every entry field that carries the port or is derived from it. A by-id path
+# names the adapter's serial number and a socket:// URL the bridge's address,
+# and the config flow uses the port as the entry title as well.
+TO_REDACT = {"title", "unique_id", "port", CONF_DEVICE_IDENTITY}
 
 
 async def async_get_config_entry_diagnostics(
