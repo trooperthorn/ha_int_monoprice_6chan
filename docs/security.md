@@ -2,7 +2,7 @@
 
 `.github/workflows/release.yml` runs only on a push to `main`, after the same
 gate that runs on every pull request (`test.yml` and `validate.yml`, invoked
-via `workflow_call`). `security.yml` adds CodeQL and Bandit on every push and
+via `workflow_call`). `security.yml` adds CodeQL and Bandit on every pull request and push to `main`, and
 weekly; each of those jobs is a required status check on `main`.
 
 ## SBOM and attestation
